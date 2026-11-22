@@ -5160,15 +5160,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         return "displaySourceId" in msg && msg.displaySourceId ? msg.displaySourceId : msg.id;
     };
 
-    const handleTapbackReaction = (messageId: string, emoji: string) => {
-        const userN = userIdentity?.name || "你";
-        const updated = toggleMessageReaction(messageId, emoji, "user", userN);
-        if (updated) {
-            setMessages(prev => prev.map(msg => msg.id === messageId ? updated : msg));
-        }
-        setActiveMessageId(null);
-    };
-
     /** Reusable context menu for user/assistant bubbles */
     const renderBubbleContextMenu = (m: ChatMessage, options?: { allowMultiSelect?: boolean }) => {
         const storedMessageId = getStoredActionMessageId(m);

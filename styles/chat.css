@@ -7357,7 +7357,7 @@
   display: flex !important;
 }
 
-/* ── iMessage 风格长按上下文菜单与 Tapback 胶囊 ── */
+/* ── iMessage 风格长按上下文菜单 ── */
 .chat-room-wrapper .chat-floating-ctx-menu {
   background: transparent !important;
   box-shadow: none !important;
@@ -7371,26 +7371,6 @@
 /* 隐藏原本粗糙的微信小三角指示标 */
 .chat-room-wrapper .ctx-menu-triangle {
   display: none !important;
-}
-
-/* 顶部 Tapback 悬浮条：iOS 专属高光白/深灰毛玻璃胶囊 */
-.imessage-tapback-bar {
-  background: rgba(255, 255, 255, 0.75) !important;
-  backdrop-filter: blur(28px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(200%) !important;
-  border: 0.5px solid rgba(255, 255, 255, 0.6) !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06) !important;
-  border-radius: 999px !important;
-  padding: 5px 12px !important;
-  gap: 8px !important;
-}
-
-@media (prefers-color-scheme: dark) {
-  .imessage-tapback-bar {
-    background: rgba(45, 45, 50, 0.8) !important;
-    border: 0.5px solid rgba(255, 255, 255, 0.15) !important;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35) !important;
-  }
 }
 
 /* 下方操作菜单卡片：iOS 原生圆角毛玻璃竖列菜单 */
