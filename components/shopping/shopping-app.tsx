@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -23,8 +23,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { CheckPhoneBilingualText, normalizeCheckPhoneText } from "@/components/checkphone/checkphone-bilingual-text";
-import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
+import { BilingualText, normalizeBilingualDisplayText } from "@/components/ui/bilingual-text";
+import { DebugErrorCard } from "@/components/ui/debug-error-card";
 import { BlackMarketApp } from "@/components/shopping/black-market-app";
 import { ConfirmDialog } from "@/components/ui";
 import { splitBilingualText } from "@/lib/bilingual-text";
@@ -163,7 +163,7 @@ function normalizeDeliveryMinutes(value: number, fallback: number): number {
 }
 
 function normalizeShoppingSearchValue(value: string): string {
-  return normalizeCheckPhoneText(value).trim().toLowerCase();
+  return normalizeBilingualDisplayText(value).trim().toLowerCase();
 }
 
 function isBlackMarketSearchTrigger(value: string): boolean {
@@ -361,7 +361,7 @@ function buildOrderFromCart(
 ): ShoppingOrder {
   const now = new Date();
   const id = `shop_order_${now.getTime()}_${Math.random().toString(36).slice(2, 7)}`;
-  const summaryTitles = cartItems.slice(0, 3).map(item => normalizeCheckPhoneText(item.title));
+  const summaryTitles = cartItems.slice(0, 3).map(item => normalizeBilingualDisplayText(item.title));
   const summary = summaryTitles.join("、") + (cartItems.length > 3 ? ` 等 ${cartItems.length} 件商品` : "");
   const merchantLabel = cartItems.length === 1 ? cartItems[0]?.merchantLabel ?? "SHOP" : `${cartItems.length} 件商品`;
   return {
@@ -967,7 +967,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   }
 
   function renderShoppingCardText(text: string) {
-    const normalized = normalizeCheckPhoneText(text);
+    const normalized = normalizeBilingualDisplayText(text);
     const bilingual = splitBilingualText(normalized);
     if (!bilingual) return <span className="cp-shopping-card-title-original">{normalized}</span>;
     const openTranslation = () => setTranslationPreview(bilingual);
@@ -1191,7 +1191,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       <div className="cp-shopping-body">
         {!loaded && <div className="cp-shopping-status">Syncing storefront...</div>}
 
-        {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+        {error ? <DebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {!selectedProduct && !activeOrder && (
           <>
@@ -1561,13 +1561,13 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                 </div>
               </div>
 
-              <h1 style={{ fontSize: "calc(20px*var(--app-text-scale,1))", fontWeight: "bold", color: "#222", margin: "0 0 8px 0", lineHeight: 1.22 }}><CheckPhoneBilingualText text={selectedProduct.title} tone="shopping" /></h1>
+              <h1 style={{ fontSize: "calc(20px*var(--app-text-scale,1))", fontWeight: "bold", color: "#222", margin: "0 0 8px 0", lineHeight: 1.22 }}><BilingualText text={selectedProduct.title} tone="shopping" /></h1>
               <div style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "#666", marginBottom: "16px" }}>{selectedProduct.merchantLabel}</div>
 
               <div style={{ borderTop: "1px solid #f0f0f0", paddingTop: "16px", marginBottom: "20px" }}>
                 <h3 style={{ fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "bold", color: "#222", marginBottom: "8px" }}>{selectedProduct.detailLabel || "Description"}</h3>
                 <p style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "#666", lineHeight: 1.5, margin: 0 }}>
-                  <CheckPhoneBilingualText text={selectedProduct.detail || selectedProduct.subtitle} tone="shopping" />
+                  <BilingualText text={selectedProduct.detail || selectedProduct.subtitle} tone="shopping" />
                 </p>
               </div>
 
@@ -1680,7 +1680,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                       {item.previewIcon}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "#222", fontWeight: 600, display: "block", lineHeight: 1.32, overflow: "visible", whiteSpace: "normal" }}><CheckPhoneBilingualText text={item.title} tone="shopping" /></strong>
+                      <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "#222", fontWeight: 600, display: "block", lineHeight: 1.32, overflow: "visible", whiteSpace: "normal" }}><BilingualText text={item.title} tone="shopping" /></strong>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
                         <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "#222", fontWeight: "bold" }}>{item.priceLabel}</span>
                         <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "#999" }}>x {parseShoppingQuantity(item.quantityLabel)}</span>
@@ -1692,7 +1692,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
               <div style={{ background: "#fff", borderRadius: "20px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
                 <h4 style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "bold", color: "#222", marginBottom: "8px" }}>Order Note</h4>
-                <p style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#666", margin: 0 }}><CheckPhoneBilingualText text={activeOrder.note} tone="shopping" /></p>
+                <p style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#666", margin: 0 }}><BilingualText text={activeOrder.note} tone="shopping" /></p>
               </div>
 
               <div style={{ background: "#fff", borderRadius: "20px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.02)", marginTop: "auto" }}>

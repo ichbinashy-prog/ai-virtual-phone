@@ -33,7 +33,6 @@ import { MascotFloat } from "@/components/mascot/mascot-float";
 import { MascotPreviewHost } from "@/components/mascot/mascot-preview-host";
 import { useMusicControlsOptional } from "@/lib/music-context";
 import { PhoneResourcesApp, type ResourceSubPage } from "@/components/phone-resources-app";
-import { CheckPhoneApp } from "@/components/checkphone/checkphone-app";
 import { ShoppingApp } from "@/components/shopping/shopping-app";
 import { GameHubApp } from "@/components/game/game-hub-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
@@ -47,7 +46,6 @@ import { hydrateMomentsStorage } from "@/lib/moments-storage";
 import { hydrateVnStorage } from "@/lib/vn-storage";
 import { hydrateSettingsDb } from "@/lib/settings-db";
 import { hydrateDwellingStorage } from "@/lib/dwelling-storage";
-import { hydrateCheckPhoneStorage } from "@/lib/checkphone-storage";
 import {
   DOCK_DEFAULT,
   ICONS,
@@ -1774,7 +1772,6 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
           hydrateMomentsStorage(),
           hydrateVnStorage(),
           hydrateDwellingStorage(),
-          hydrateCheckPhoneStorage(),
         ]);
       } catch (err) {
         console.warn("[Desktop] storage hydration error:", err);
@@ -4075,10 +4072,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (activeApp === "dwelling") {
       // DwellingApp is rendered separately (kept alive) — see below
       return null;
-    }
-
-    if (activeApp === "checkphone") {
-      return <CheckPhoneApp onClose={() => setActiveApp(null)} />;
     }
 
     if (activeApp === "shopping") {

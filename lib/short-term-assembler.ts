@@ -25,7 +25,6 @@ import { loadCoCreateProjectionEntries } from "./cocreate-memory";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { renderUserNameMacro } from "./user-macro";
 import { loadChatOfflineProjectionEntries } from "./chat-offline-storage";
-import { loadCheckPhoneProjectionEntries } from "./checkphone-storage";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { loadCustomAppTimelineEntries } from "./custom-app-storage";
 import {
@@ -49,8 +48,8 @@ function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
 
 export type NativeTimelineEntry = {
     id: string;
-    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "cocreate" | "checkphone" | "custom_app";
-    sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
+    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "cocreate" | "custom_app";
+    sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "cocreate_project" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
     sessionId?: string;
@@ -113,11 +112,6 @@ function isPromptHiddenChatMessage(
         || (msg.mediaType === "tool_result" && !!msg.nativeToolResult && !options?.includeNativeToolHistory)
         || msg.mediaType === "tool_notice"
         || msg.mediaType === "memory_write_request";
-}
-
-function renderCharacterMacro(text: string, charName?: string | null): string {
-    const resolvedName = charName?.trim() || "角色";
-    return String(text ?? "").replace(/\{\{\s*char\s*\}\}/gi, resolvedName);
 }
 
 function clipTimelineText(value: string, maxLength: number): string {
@@ -677,27 +671,6 @@ export function loadNativeTimeline(
         });
     }
 
-    // ── Check phone projections ──
-    const checkPhoneEntries = loadCheckPhoneProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const checkPhoneEntry of checkPhoneEntries) {
-        const rendered = renderCharacterMacro(renderUserNameMacro(checkPhoneEntry.content, userName), charName);
-        entries.push({
-            id: checkPhoneEntry.id,
-            sourceApp: "checkphone",
-            sourceDetail: "checkphone",
-            authorType: "user",
-            timestamp: checkPhoneEntry.timestamp,
-            content: formatStoredPromptEventContent(rendered, {
-                label: "查手机",
-                timestamp: checkPhoneEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
     // ── Co-create projections ──
     const cocreateEntries = loadCoCreateProjectionEntries(characterId, {
         afterTimestamp: options?.afterTimestamp,
@@ -749,7 +722,7 @@ export function loadNativeTimeline(
 }
 
 // Fixed order — lower = further from LLM output (appears higher in prompt)
-const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, xiaohongshu: 1.5, checkphone: 1.7, vn: 2, theater: 2.2, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
+const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, xiaohongshu: 1.5, vn: 2, theater: 2.2, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
 // Map appId → XML tag name for the "current feature" wrapper
 const FEATURE_TAG: Record<string, string> = {
     chat: "recent_chat",
@@ -760,7 +733,6 @@ const FEATURE_TAG: Record<string, string> = {
     game: "recent_game",
     diary: "recent_notewall",
     xiaohongshu: "recent_xiaohongshu",
-    checkphone: "recent_checkphone",
     cocreate: "recent_cocreate",
 };
 
@@ -960,11 +932,6 @@ export function prepareShortTermContext(
     const xiaohongshuEntries = timeline.filter(e => e.sourceApp === "xiaohongshu");
     if (xiaohongshuEntries.length > 0) {
         raw.push({ tag: "recent_xiaohongshu", order: FEATURE_ORDER.xiaohongshu, entries: xiaohongshuEntries });
-    }
-
-    const checkPhoneEntries = timeline.filter(e => e.sourceApp === "checkphone");
-    if (checkPhoneEntries.length > 0) {
-        raw.push({ tag: "recent_checkphone", order: FEATURE_ORDER.checkphone, entries: checkPhoneEntries });
     }
 
     const cocreateEntries = timeline.filter(e => e.sourceApp === "cocreate");
@@ -1206,11 +1173,6 @@ export function prepareGroupShortTermContext(
         raw.push({ tag: "recent_xiaohongshu", order: FEATURE_ORDER.xiaohongshu, entries: xiaohongshuEntries });
     }
 
-    const checkPhoneEntries = timeline.filter(e => e.sourceApp === "checkphone");
-    if (checkPhoneEntries.length > 0) {
-        raw.push({ tag: "recent_checkphone", order: FEATURE_ORDER.checkphone, entries: checkPhoneEntries });
-    }
-
     const cocreateEntries = timeline.filter(e => e.sourceApp === "cocreate");
     if (cocreateEntries.length > 0) {
         raw.push({ tag: "recent_cocreate", order: FEATURE_ORDER.cocreate, entries: cocreateEntries });
@@ -1311,8 +1273,7 @@ export function prepareGroupShortTermContext(
                         entry.sourceApp === "map" ? "recent_game" :
                             entry.sourceApp === "game" ? "recent_game" :
                                 entry.sourceApp === "xiaohongshu" ? "recent_xiaohongshu" :
-                                    entry.sourceApp === "checkphone" ? "recent_checkphone" :
-                                                entry.sourceApp === "cocreate" ? "recent_cocreate" :
+                                    entry.sourceApp === "cocreate" ? "recent_cocreate" :
                                                     entry.sourceApp === "custom_app" ? "recent_custom_app" :
                                                         entry.sourceApp === "story" && entry.sourceDetail === "black_market_theater" ? "recent_theater" :
                                                             entry.sourceApp === "diary" && entry.sourceDetail === "diary_entry" ? "recent_diary" :

@@ -8,54 +8,29 @@ import {
   type CheckPhoneSettings,
 } from "@/lib/checkphone-settings";
 
-export type CheckPhoneBilingualTone =
-  | "default"
-  | "light"
-  | "ios"
-  | "chat"
-  | "messages"
-  | "browser"
-  | "photos"
-  | "notes"
-  | "shopping"
-  | "assets"
-  | "phone"
-  | "telegram"
-  | "x"
-  | "reddit"
-  | "youtube"
-  | "bilibili"
-  | "instagram"
-  | "douyin"
-  | "weibo"
-  | "xiaohongshu"
-  | "douban"
-  | "steam"
-  | "reading"
-  | "music"
-  | "email"
-  | "takeout";
+/** 双语显示组件用到的配色变体。 */
+export type BilingualTone = "default" | "light" | "xiaohongshu" | "shopping";
 
-type CheckPhoneBilingualTextProps = {
+type BilingualTextProps = {
   text: string;
   className?: string;
-  tone?: CheckPhoneBilingualTone;
+  tone?: BilingualTone;
   variant?: "block" | "inline";
   collapseBilingualTranslation?: boolean;
 };
 
-export function normalizeCheckPhoneText(value: string): string {
+export function normalizeBilingualDisplayText(value: string): string {
   return normalizeBilingualTextInput(value);
 }
 
-export function CheckPhoneBilingualText({
+export function BilingualText({
   text,
   className = "",
   tone = "default",
   variant = "block",
   collapseBilingualTranslation: collapseBilingualTranslationOverride,
-}: CheckPhoneBilingualTextProps) {
-  const normalized = normalizeCheckPhoneText(text);
+}: BilingualTextProps) {
+  const normalized = normalizeBilingualDisplayText(text);
   const bilingual = splitBilingualText(normalized);
   const [settingsCollapseBilingualTranslation, setSettingsCollapseBilingualTranslation] = useState(true);
   const [expanded, setExpanded] = useState(false);

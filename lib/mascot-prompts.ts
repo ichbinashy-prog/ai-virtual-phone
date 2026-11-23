@@ -542,7 +542,6 @@ prompt 仅在所有 tag 都匹配当前场景时才会注入。
 · xiaohongshu — 小红书 app
 · dwelling — 栖所（查看角色的住处状态）
 · reading — 阅读 app
-· checkphone — 查手机功能（含微博/Instagram/YouTube 等 20+ 子 app）
 · adventure — 跑团冒险
 · add_friend — 添加好友反应
 

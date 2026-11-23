@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type TouchEvent, type UIEvent, type WheelEvent } from "react";
 import { ShareFat } from "@phosphor-icons/react";
@@ -32,7 +32,7 @@ import { incrementEventCounter } from "@/lib/memory-storage";
 import { maybeRunSummarization } from "@/lib/memory-summarizer";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { Toggle } from "@/components/ui/form";
-import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
+import { BilingualText } from "@/components/ui/bilingual-text";
 import { normalizeBilingualTextInput, splitBilingualText } from "@/lib/bilingual-text";
 import { DEFAULT_XIAOHONGSHU_BILINGUAL_PROMPT } from "@/lib/bilingual-prompt-defaults";
 import {
@@ -72,7 +72,7 @@ import {
 } from "@/lib/xiaohongshu-memory";
 import { resolveCharacterXiaohongshuDisplayName } from "@/lib/xiaohongshu-character-profile";
 import type { ChatSharePayload } from "@/lib/chat-share";
-import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
+import { DebugErrorCard } from "@/components/ui/debug-error-card";
 import {
   DEFAULT_XIAOHONGSHU_SETTINGS,
   type ParsedXiaohongshuCharacterActivity,
@@ -471,7 +471,7 @@ function NoteImage({
         ) : (
           <span>
             {note.videoDescription || note.imageDescription ? (
-              <CheckPhoneBilingualText
+              <BilingualText
                 text={note.videoDescription || note.imageDescription || ""}
                 tone="light"
                 collapseBilingualTranslation={collapseBilingualTranslation}
@@ -505,7 +505,7 @@ function NoteImage({
     return (
       <div className={`cp-xhs-cover cp-xhs-cover--${note.tone} xhs-note-text-image`} style={TEXT_XHS_IMAGE_FRAME_STYLE}>
         <span>
-          <CheckPhoneBilingualText
+          <BilingualText
             text={note.imageDescription}
             tone="xiaohongshu"
             collapseBilingualTranslation={collapseBilingualTranslation}
@@ -547,14 +547,14 @@ function NoteCard({
       />
       <div className="cp-xhs-note-body">
         <strong>
-          <CheckPhoneBilingualText
+          <BilingualText
             text={note.title}
             tone="xiaohongshu"
             collapseBilingualTranslation={collapseBilingualTranslation}
           />
         </strong>
         <p>
-          <CheckPhoneBilingualText
+          <BilingualText
             text={note.body}
             tone="xiaohongshu"
             collapseBilingualTranslation={collapseBilingualTranslation}
@@ -685,7 +685,7 @@ function CommentList({
                 {targetName ? <><span className="cp-xhs-comment-reply-label">回复</span>{targetName}</> : null}
               </strong>
               <p>
-                <CheckPhoneBilingualText
+                <BilingualText
                   text={comment.text}
                   tone="xiaohongshu"
                   variant="inline"
@@ -2336,7 +2336,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
               <img className="xhs-video-real-image" src={imageMap[note.imageAssetId]} alt="" />
             ) : note.videoDescription?.trim() || note.imageDescription?.trim() ? (
               <div className="cp-xhs-video-frame-text">
-                <CheckPhoneBilingualText
+                <BilingualText
                   text={note.videoDescription || note.imageDescription || ""}
                   tone="light"
                   collapseBilingualTranslation={state.settings.collapseBilingualTranslation}
@@ -2370,7 +2370,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
               </button>
             </div>
             <h3>
-              <CheckPhoneBilingualText
+              <BilingualText
                 text={note.title}
                 tone="light"
                 collapseBilingualTranslation={state.settings.collapseBilingualTranslation}
@@ -2385,7 +2385,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 />
               ) : null}
               <p className={!videoCaptionExpanded || preview ? "is-collapsed" : ""}>
-                <CheckPhoneBilingualText
+                <BilingualText
                   text={showCaptionControls && videoCaptionCanExpand && !videoCaptionExpanded
                     ? `${collapsedVideoCaption}...`
                     : note.body}
@@ -2547,7 +2547,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       ) : null}
 
       {error ? (
-        <CheckPhoneDebugErrorCard
+        <DebugErrorCard
           title={debugErrorTitle}
           error={error}
           debugParseError={debugParseError}
@@ -2594,7 +2594,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                         ) : null}
                         <div className="cp-xhs-chat-content">
                           <p>
-                            <CheckPhoneBilingualText
+                            <BilingualText
                               text={notice.text}
                               tone="xiaohongshu"
                               variant="inline"
@@ -2785,14 +2785,14 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
               </div>
               <div className="cp-xhs-note-detail-card">
                 <h3>
-                  <CheckPhoneBilingualText
+                  <BilingualText
                     text={selectedNote.title}
                     tone="xiaohongshu"
                     collapseBilingualTranslation={state.settings.collapseBilingualTranslation}
                   />
                 </h3>
                 <p className="cp-xhs-note-detail-body">
-                  <CheckPhoneBilingualText
+                  <BilingualText
                     text={selectedNote.body}
                     tone="xiaohongshu"
                     collapseBilingualTranslation={state.settings.collapseBilingualTranslation}
@@ -2917,7 +2917,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                       <span>{formatNotificationAction(notice)} <time>{formatTime(notice.createdAt)}</time></span>
                       {notice.type === "comment" ? (
                         <p>
-                          <CheckPhoneBilingualText
+                          <BilingualText
                             text={formatNotificationPreview(notice)}
                             tone="xiaohongshu"
                             variant="inline"

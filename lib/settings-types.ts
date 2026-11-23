@@ -255,13 +255,13 @@ export type ImageGenerationSettings = {
 export type ContentAppId =
     | "chat" | "diary" | "music" | "reading"
     | "forum" | "cocreate" | "game" | "xiaohongshu" | "dwelling"
-    | "checkphone" | "shopping" | "calendar"
+    | "shopping" | "calendar"
     | "moments" | "group_chat" | "vn" | "adventure";
 
 export const CONTENT_APP_IDS: ContentAppId[] = [
     "chat", "diary", "music", "reading",
     "cocreate", "game", "xiaohongshu", "dwelling",
-    "checkphone", "shopping", "calendar",
+    "shopping", "calendar",
     "moments", "group_chat", "vn", "adventure"
 ];
 
@@ -275,7 +275,6 @@ export const CONTENT_APP_LABELS: Record<ContentAppId, string> = {
     game: "游戏",
     xiaohongshu: "小红书",
     dwelling: "栖所",
-    checkphone: "查手机",
     shopping: "购物",
     calendar: "日历",
     moments: "朋友圈",

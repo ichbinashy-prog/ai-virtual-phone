@@ -31,8 +31,6 @@ import { previewVnPromptPayload } from "@/lib/vn-engine";
 import { loadChatOfflineTurns } from "@/lib/chat-offline-storage";
 import { buildOfflinePromptHistory } from "@/lib/offline-prompt-builder";
 import { EXTRA_PROMPT_APPS, type ExtraPromptAppId } from "@/components/debug-prompt-registry";
-import { previewCheckPhonePromptPayload } from "@/lib/checkphone-engine";
-import { CHECKPHONE_APP_SPECS, type CheckPhoneAppId } from "@/lib/checkphone-config";
 import { hydrateReadingStorage, loadBooks, loadChapters, loadAnnotations } from "@/lib/reading-storage";
 import { previewReadingAnnotationPrompt, previewReadingDiscussPrompt } from "@/lib/reading-engine";
 import { previewDwellingPromptPayload, type DwellingRefreshMode } from "@/lib/dwelling-engine";
@@ -144,9 +142,8 @@ export function DebugPromptPanel() {
 
     // Extra app state
     const [extraResult, setExtraResult] = useState<PromptPreviewResult | null>(null);
-    const [extraAppId, setExtraAppId] = useState<ExtraPromptAppId>("checkphone");
+    const [extraAppId, setExtraAppId] = useState<ExtraPromptAppId>("reading");
     const [extraCharacterId, setExtraCharacterId] = useState<string>("");
-    const [checkPhoneAppId, setCheckPhoneAppId] = useState<CheckPhoneAppId | "manifest">("manifest");
     const [readingBookId, setReadingBookId] = useState<string>("");
     const [readingChapterIndex, setReadingChapterIndex] = useState<string>("");
     const [readingChapters, setReadingChapters] = useState<BookChapter[]>([]);
@@ -474,9 +471,7 @@ export function DebugPromptPanel() {
         setLoading(true);
         try {
             let result: PromptPreviewResult;
-            if (extraAppId === "checkphone") {
-                result = await previewCheckPhonePromptPayload(extraCharacterId, checkPhoneAppId);
-            } else if (extraAppId === "reading") {
+            if (extraAppId === "reading") {
                 const book = loadBooks().find(item => item.id === readingBookId);
                 const chapter = readingChapters.find(item => String(item.index) === readingChapterIndex);
                 if (!book || !chapter) throw new Error("请先选择书籍与章节");
@@ -910,14 +905,6 @@ export function DebugPromptPanel() {
     const renderExtraControls = () => (
         <>
             {extraAppId !== "shopping" && renderCharSelect(extraCharacterId, setExtraCharacterId)}
-            {extraAppId === "checkphone" && (
-                <select value={checkPhoneAppId} onChange={e => setCheckPhoneAppId(e.target.value as CheckPhoneAppId | "manifest")} className="pv-select">
-                    <option value="manifest">桌面清单</option>
-                    {Object.values(CHECKPHONE_APP_SPECS).map(spec => (
-                        <option key={spec.id} value={spec.id}>{spec.label}</option>
-                    ))}
-                </select>
-            )}
             {extraAppId === "reading" && (
                 <>
                     <select value={readingMode} onChange={e => setReadingMode(e.target.value as "annotate" | "discuss")} className="pv-select">

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
-type CheckPhoneDebugErrorCardProps = {
+type DebugErrorCardProps = {
   title?: string;
   error: string;
   debugParseMode?: "raw" | "sanitized" | "failed" | null;
@@ -14,14 +14,14 @@ type CheckPhoneDebugErrorCardProps = {
   debugSanitizedOutput?: string | null;
 };
 
-export function CheckPhoneDebugErrorCard({
+export function DebugErrorCard({
   title,
   error,
   debugParseError,
   debugNormalizeError,
   debugRawOutput,
   debugSanitizedOutput,
-}: CheckPhoneDebugErrorCardProps) {
+}: DebugErrorCardProps) {
   const [open, setOpen] = useState(true);
   const [showReason, setShowReason] = useState(false);
   const [copied, setCopied] = useState(false);
