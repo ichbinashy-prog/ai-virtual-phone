@@ -28,7 +28,6 @@ export type MemoryConfig = {
     longTermTokenBudget: number;            // token limit for injected long-term memories
     summarizationPrompt: string;            // user-editable prompt template for memory summarization
     coreMemoryPrompt: string;               // user-editable prompt template for core-memory extraction
-    vnSummaryPrompt: string;                // user-editable prompt for VN chapter summarization
     shortTermAllowedSources?: {
         chat?: boolean;
         group_chat?: boolean;
@@ -36,8 +35,6 @@ export type MemoryConfig = {
         diary?: boolean;
         cocreate?: boolean;
         story?: boolean;
-        vn?: boolean;
-        adventure?: boolean;
         custom_app?: boolean;
     };
 };
@@ -111,7 +108,6 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
     longTermTokenBudget: 100000,
     summarizationPrompt: DEFAULT_SUMMARIZATION_PROMPT,
     coreMemoryPrompt: DEFAULT_CORE_MEMORY_PROMPT,
-    vnSummaryPrompt: "",
     shortTermAllowedSources: {
         chat: true,
         group_chat: true,
@@ -119,8 +115,6 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
         diary: true,
         cocreate: true,
         story: true,
-        vn: true,
-        adventure: true,
         custom_app: true,
     },
 };

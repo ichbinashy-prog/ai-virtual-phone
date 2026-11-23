@@ -22,6 +22,4 @@ export const CONTENT_APP_ACCENTS: Record<ContentAppId, string> = {
     calendar: "#E8554A",
     moments: "#06B6D4",
     group_chat: "#22C55E",
-    vn: "#7C3AED",
-    adventure: "#F97316",
 };

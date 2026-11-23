@@ -24,9 +24,7 @@ import "@/lib/qa-error-log";
 import { RealityBridgeApp } from "@/components/reality-bridge-app";
 import { REALITY_BRIDGE_APP_EVENT_NAME, REALITY_BRIDGE_DATA_EVENT } from "@/lib/reality-bridge/types";
 import { DiaryApp } from "@/components/diary/diary-app";
-import { VnApp } from "@/components/vn/vn-app";
 import ReadingApp from "@/components/reading/reading-app";
-import MapApp from "@/components/map/map-app";
 import { DwellingApp } from "@/components/dwelling/dwelling-app";
 import { MascotFloat } from "@/components/mascot/mascot-float";
 import { MascotPreviewHost } from "@/components/mascot/mascot-preview-host";
@@ -40,7 +38,6 @@ import { CustomAppForegroundBoundary } from "@/components/app-market/custom-app-
 import { hydrateKvDb, kvGet, kvSet, kvRemove, kvKeysWithPrefix } from "@/lib/kv-db";
 import { deleteDatabase } from "@/lib/data-management/idb";
 import { hydrateMomentsStorage } from "@/lib/moments-storage";
-import { hydrateVnStorage } from "@/lib/vn-storage";
 import { hydrateSettingsDb } from "@/lib/settings-db";
 import { hydrateDwellingStorage } from "@/lib/dwelling-storage";
 import {
@@ -1760,7 +1757,6 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
           hydrateChatStorage(),
           hydrateSettingsDb(),
           hydrateMomentsStorage(),
-          hydrateVnStorage(),
           hydrateDwellingStorage(),
         ]);
       } catch (err) {
@@ -2389,7 +2385,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
           : null);
         setAppMarketLaunchContext(nextAppId === "appmarket" ? launchContextRecord : null);
         if (detail.appId === "resources") {
-          setResourcesInitialPage(detail.resourcePage === "vn_assets" || detail.resourcePage === "memory" ? detail.resourcePage : "main");
+          setResourcesInitialPage(detail.resourcePage === "memory" ? "memory" : "main");
         }
         setActiveApp(nextAppId as DesktopIconId);
         if (detail.sessionId) setChatInitSessionId(detail.sessionId);
@@ -4021,16 +4017,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       return <DiaryApp onClose={() => setActiveApp(null)} onNotice={setNotice} />;
     }
 
-    if (activeApp === "vnmode") {
-      return <VnApp onClose={() => setActiveApp(null)} />;
-    }
-
     if (activeApp === "reading") {
       return <ReadingApp onClose={() => setActiveApp(null)} />;
-    }
-
-    if (activeApp === "mapmode") {
-      return <MapApp onClose={() => setActiveApp(null)} />;
     }
 
     if (activeApp === "dwelling") {

@@ -12,15 +12,12 @@ import { loadMemoryConfig } from "./memory-storage";
 import type { MemoryConfig } from "./memory-types";
 import { estimateTokens } from "./token-counter";
 import { buildTwoLevelMomentThreads } from "./moments-comment-threading";
-import { loadVnProjectionEntries } from "./vn-storage";
-import { loadMapProjectionEntries, loadMapSharedProjectionEntries } from "./map-storage";
 import { loadDiaryEntries } from "./diary-entry-storage";
 import type { DiaryEntry, DiaryEntryBlock } from "./diary-entry-types";
 import { loadNoteWallProjectionEntries } from "./notewall-memory";
 import { loadBlackMarketTheaterProjectionEntries } from "./black-market-storage";
 import { loadCoCreateProjectionEntries } from "./cocreate-memory";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
-import { renderUserNameMacro } from "./user-macro";
 import { loadChatOfflineProjectionEntries } from "./chat-offline-storage";
 import { loadCustomAppTimelineEntries } from "./custom-app-storage";
 import {
@@ -44,7 +41,7 @@ function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
 
 export type NativeTimelineEntry = {
     id: string;
-    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "diary" | "cocreate" | "custom_app";
+    sourceApp: "chat" | "moments" | "story" | "diary" | "cocreate" | "custom_app";
     sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "diary_entry" | "notewall" | "black_market_theater" | "cocreate_project" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
@@ -501,61 +498,6 @@ export function loadNativeTimeline(
         });
     }
 
-    // ── VN projections ──
-    const vnEntries = loadVnProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const vnEntry of vnEntries) {
-        entries.push({
-            id: vnEntry.id,
-            sourceApp: "vn",
-            timestamp: vnEntry.timestamp,
-            content: formatStoredPromptEventContent(vnEntry.content, {
-                label: "事件",
-                timestamp: vnEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
-    // ── Map adventure projections ──
-    const mapEntries = loadMapProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const mapEntry of mapEntries) {
-        entries.push({
-            id: mapEntry.id,
-            sourceApp: "map",
-            timestamp: mapEntry.timestamp,
-            content: formatStoredPromptEventContent(renderUserNameMacro(mapEntry.content, userName), {
-                label: "跑团游戏",
-                timestamp: mapEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
-    // Multi-character adventure worlds are shared context, but still part of the
-    // same recent timeline and should not ride a separate shared-memory channel.
-    const sharedMapEntries = loadMapSharedProjectionEntries([characterId], {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const mapEntry of sharedMapEntries) {
-        entries.push({
-            id: mapEntry.id,
-            sourceApp: "map",
-            timestamp: mapEntry.timestamp,
-            content: formatStoredPromptEventContent(renderUserNameMacro(mapEntry.content, userName), {
-                label: "跑团游戏",
-                timestamp: mapEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
     // ── Diary entries ──
     const diaryEntries = loadDiaryEntries().filter(entry =>
         entry.characterId === characterId
@@ -643,14 +585,12 @@ export function loadNativeTimeline(
 }
 
 // Fixed order — lower = further from LLM output (appears higher in prompt)
-const FEATURE_ORDER: Record<string, number> = { map: 0, moments: 1, vn: 2, theater: 2.2, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
+const FEATURE_ORDER: Record<string, number> = { moments: 1, theater: 2.2, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
 // Map appId → XML tag name for the "current feature" wrapper
 const FEATURE_TAG: Record<string, string> = {
     chat: "recent_chat",
     group_chat: "recent_group_chat",
     moments: "recent_moments",
-    vn: "recent_events",
-    adventure: "recent_game",
     diary: "recent_notewall",
     cocreate: "recent_cocreate",
 };
@@ -748,8 +688,6 @@ export function filterTimelineByAllowedSources(
             return rules.chat !== false;
         }
         if (source === "story") return rules.story !== false;
-        if (source === "vn") return rules.vn !== false;
-        if (source === "map") return rules.adventure !== false;
         return (rules as Record<string, boolean | undefined>)[source] !== false;
     });
 }
@@ -801,7 +739,7 @@ export function prepareShortTermContext(
     const currentTag = getFeatureTag(appId);
     const history = options?.history ?? [];
     const characterName = loadCharacters().find(c => c.id === characterId)?.name ?? "角色";
-    const wrapsCurrentHistory = appId === "chat" || appId === "group_chat" || appId === "vn" || appId === "adventure";
+    const wrapsCurrentHistory = appId === "chat" || appId === "group_chat";
     const skipDirectChatEntries = appId === "chat" && !options?.includeDirectChatEntries;
 
     // ── Collect non-history entries per block ──
@@ -816,21 +754,6 @@ export function prepareShortTermContext(
     const theaterEntries = timeline.filter(e => e.sourceApp === "story" && e.sourceDetail === "black_market_theater");
     if (theaterEntries.length > 0) {
         raw.push({ tag: "recent_theater", order: FEATURE_ORDER.theater, entries: theaterEntries });
-    }
-
-    if (appId !== "vn") {
-        const vnEntries = timeline.filter(e => e.sourceApp === "vn");
-        if (vnEntries.length > 0) {
-            raw.push({ tag: "recent_events", order: FEATURE_ORDER.vn, entries: vnEntries });
-        }
-    }
-
-    // Map adventure projections — skip in adventure mode (already has full journal/stream context)
-    if (appId !== "adventure") {
-        const mapEventEntries = timeline.filter(e => e.sourceApp === "map");
-        if (mapEventEntries.length > 0) {
-            raw.push({ tag: "recent_game", order: FEATURE_ORDER.map, entries: mapEventEntries });
-        }
     }
 
     const diaryEntries = timeline.filter(e => e.sourceApp === "diary" && e.sourceDetail === "diary_entry");
@@ -1052,16 +975,6 @@ export function prepareGroupShortTermContext(
         raw.push({ tag: "recent_theater", order: FEATURE_ORDER.theater, entries: theaterEntries });
     }
 
-    const vnEntries = timeline.filter(e => e.sourceApp === "vn");
-    if (vnEntries.length > 0) {
-        raw.push({ tag: "recent_events", order: FEATURE_ORDER.vn, entries: vnEntries });
-    }
-
-    const mapEntries = timeline.filter(e => e.sourceApp === "map");
-    if (mapEntries.length > 0) {
-        raw.push({ tag: "recent_game", order: FEATURE_ORDER.map, entries: mapEntries });
-    }
-
     const diaryEntries = timeline.filter(e => e.sourceApp === "diary" && e.sourceDetail === "diary_entry");
     if (diaryEntries.length > 0) {
         raw.push({ tag: "recent_diary", order: FEATURE_ORDER.diary_entry, entries: diaryEntries });
@@ -1169,13 +1082,12 @@ export function prepareGroupShortTermContext(
                 sourceApp: entry.sourceApp,
                 sourceTag: entry.sourceDetail === "group" ? "recent_group_chat" : (
                     entry.sourceApp === "moments" ? "recent_moments" :
-                        entry.sourceApp === "map" ? "recent_game" :
-                                entry.sourceApp === "cocreate" ? "recent_cocreate" :
-                                                    entry.sourceApp === "custom_app" ? "recent_custom_app" :
-                                                        entry.sourceApp === "story" && entry.sourceDetail === "black_market_theater" ? "recent_theater" :
-                                                            entry.sourceApp === "diary" && entry.sourceDetail === "diary_entry" ? "recent_diary" :
-                                                                entry.sourceApp === "diary" && entry.sourceDetail === "notewall" ? "recent_notewall" :
-                                                                    entry.sourceApp === "chat" ? "recent_chat" : "recent_events"
+                        entry.sourceApp === "cocreate" ? "recent_cocreate" :
+                            entry.sourceApp === "custom_app" ? "recent_custom_app" :
+                                entry.sourceApp === "story" && entry.sourceDetail === "black_market_theater" ? "recent_theater" :
+                                    entry.sourceApp === "diary" && entry.sourceDetail === "diary_entry" ? "recent_diary" :
+                                        entry.sourceApp === "diary" && entry.sourceDetail === "notewall" ? "recent_notewall" :
+                                            entry.sourceApp === "chat" ? "recent_chat" : "recent_events"
                 ),
                 text: entry.content,
             });
