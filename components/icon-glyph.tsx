@@ -17,10 +17,8 @@ import {
   mdiBookOpenPageVariant,
   mdiMusic,
   mdiBookOpenVariant,
-  mdiFeather,
   mdiPackageVariant,
   mdiCalendarMonth,
-  mdiEarth,
   mdiCamera,
   mdiAccountGroup,
   mdiPalette,
@@ -38,16 +36,14 @@ type IconGlyphProps = {
   className?: string;
 };
 
-const MDI_PATHS: Record<IconId, string> = {
+const MDI_PATHS: Record<IconId | "appmarket", string> = {
   settings: mdiCogOutline,
   chat: mdiMessageProcessing,
   diary: mdiBookOpenPageVariant,
   music: mdiMusic,
   reading: mdiBookOpenVariant,
-  cocreate: mdiFeather,
   appmarket: mdiPackageVariant,
   calendar: mdiCalendarMonth,
-  worldbuilder: mdiEarth,
   qa: mdiHammerWrench,
   mixology: mdiGlassCocktail,
   moments: mdiCamera,

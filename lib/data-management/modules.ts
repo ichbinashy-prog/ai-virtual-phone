@@ -190,7 +190,6 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_mem_core_count_",
           "ai_phone_mem_last_core_sum_",
           "note_wall_events_",
-          "ai_phone_cocreate_events_",
         ],
       },
       {
@@ -321,22 +320,16 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
   {
     id: "creative",
     label: "创作与玩法",
-    description: "住宅、黑市、查手机快照与世界构建素材",
+    description: "住宅、黑市与查手机快照",
     variant: "success",
     large: true,
     sources: [
       { type: "indexeddb", dbName: "AiPhoneDwellingDB", label: "住宅" },
       { type: "indexeddb", dbName: "AiPhoneCheckPhoneDB", label: "查手机快照" },
-      { type: "indexeddb", dbName: "world-builder-scenes", label: "世界构建场景" },
-      { type: "indexeddb", dbName: "world-builder-models", label: "世界构建模型" },
       {
         type: "kv",
         label: "创作玩法配置",
         keys: [
-          "ai_phone_cocreate_session_v1",
-          "ai_phone_cocreate_library_v1",
-          "wb-settings",
-          "wb-tripo-api-key",
           "checkphone-settings",
           "ai_phone_black_market_state_v1",
           "ai_phone_black_market_user_id_v1",

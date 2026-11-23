@@ -63,7 +63,7 @@ type ParsedProjection = {
     type: "projection";
     id: string;
     timestamp: string;
-    source: "story" | "diary" | "cocreate" | "custom_app" | "chat_offline";
+    source: "story" | "diary" | "custom_app" | "chat_offline";
     label: string;
     message: string;
 };
@@ -171,10 +171,10 @@ function parseEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | n
         };
     }
 
-    if (evt.sourceApp === "story" || evt.sourceApp === "cocreate" || (evt.sourceApp === "diary" && (evt.sourceDetail === "diary_entry" || evt.sourceDetail === "notewall"))) {
-        const source = evt.sourceApp as "story" | "diary" | "cocreate";
-        const label = source === "story" ? "剧情" : source === "cocreate" ? "共创" : evt.sourceDetail === "diary_entry" ? "日记" : "便签墙";
-        const stripped = content.replace(/^\[(?:剧情|梦境|日记|便签墙|共创)(?: [^\]]+)?\]\s*/, "");
+    if (evt.sourceApp === "story" || (evt.sourceApp === "diary" && (evt.sourceDetail === "diary_entry" || evt.sourceDetail === "notewall"))) {
+        const source = evt.sourceApp as "story" | "diary";
+        const label = source === "story" ? "剧情" : evt.sourceDetail === "diary_entry" ? "日记" : "便签墙";
+        const stripped = content.replace(/^\[(?:剧情|梦境|日记|便签墙)(?: [^\]]+)?\]\s*/, "");
         return {
             type: "projection",
             id: evt.id,

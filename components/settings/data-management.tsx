@@ -112,7 +112,7 @@ const MODULE_ACCENTS: Record<DataModuleId, string> = {
   social: CONTENT_APP_ACCENTS.moments,
   apps: CONTENT_APP_ACCENTS.calendar,
   resource_hub: "#F59E0B",
-  creative: CONTENT_APP_ACCENTS.cocreate,
+  creative: CONTENT_APP_ACCENTS.dwelling,
   cache: BINDING_ACCENTS.regex,
 };
 

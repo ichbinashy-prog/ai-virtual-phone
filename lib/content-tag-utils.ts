@@ -36,7 +36,6 @@ const EXTRA_TAG_LABELS: Record<string, string> = {
     notes: "笔记",
     notewall: "便签墙",
     notewall_reply: "便签墙回复",
-    cocreate: "共创",
     action: "动作",
     tool: "工具",
     host: "主持人",
@@ -160,17 +159,6 @@ export const CONTENT_SCOPE_TAG_GROUPS: TagGroupProfile[] = [
             commonMinor("reading", ["reading"]),
             profile("reading", "annotate", "标注", ["reading", "annotate"]),
             profile("reading", "discuss", "讨论", ["reading", "discuss"]),
-        ],
-    },
-    {
-        id: "cocreate",
-        label: "共创",
-        tags: ["cocreate"],
-        minors: [
-            commonMinor("cocreate", ["cocreate"]),
-            profile("cocreate", "write", "正文创作", ["cocreate", "write"]),
-            profile("cocreate", "discuss", "讨论", ["cocreate", "discuss"]),
-            profile("cocreate", "action", "可执行动作", ["cocreate", "action"]),
         ],
     },
 ];

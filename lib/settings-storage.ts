@@ -849,23 +849,12 @@ const DEFAULT_BINDING_CONFIG: BindingConfig = {
 };
 
 function normalizeBindingConfig(config: BindingConfig): { config: BindingConfig; changed: boolean } {
-    let changed = false;
-    const characterBindings = config.characterBindings.map(binding => {
-        const appOverrides = { ...binding.appOverrides } as Record<string, BindingSlot | undefined>;
-        if (appOverrides.forum) {
-            if (!appOverrides.cocreate) appOverrides.cocreate = appOverrides.forum;
-            delete appOverrides.forum;
-            changed = true;
-        }
-        return { ...binding, appOverrides: appOverrides as CharacterBinding["appOverrides"] };
-    });
     return {
         config: {
             ...config,
             appDefaults: config.appDefaults && typeof config.appDefaults === "object" ? config.appDefaults : {},
-            characterBindings,
         },
-        changed,
+        changed: false,
     };
 }
 

@@ -2,8 +2,7 @@ export type ExtraPromptAppId =
     | "reading"
     | "dwelling"
     | "diary"
-    | "notewall"
-    | "cocreate";
+    | "notewall";
 
 export type ExtraPromptAppDefinition = {
     id: ExtraPromptAppId;
@@ -16,7 +15,6 @@ export const EXTRA_PROMPT_APPS: ExtraPromptAppDefinition[] = [
     { id: "dwelling", label: "栖所", emptyText: "选择角色与栖所任务后点击「预览」" },
     { id: "diary", label: "日记", emptyText: "选择角色后点击「预览」查看日记 Prompt" },
     { id: "notewall", label: "便签墙", emptyText: "选择角色与便签墙任务后点击「预览」" },
-    { id: "cocreate", label: "共创", emptyText: "选择共创模式后点击「预览」" },
 ];
 
 export const EXTRA_PROMPT_APP_LABELS = Object.fromEntries(

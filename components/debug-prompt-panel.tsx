@@ -36,10 +36,7 @@ import { loadDiaryEntries } from "@/lib/diary-entry-storage";
 import { previewDiaryEntryPromptPayload } from "@/lib/diary-entry-engine";
 import { fetchNoteWall, fetchNoteWallComments } from "@/lib/notewall-client";
 import { previewNoteWallPromptPayload, type NoteWallReplyCandidate } from "@/lib/notewall-engine";
-import { loadCoCreateSession } from "@/lib/cocreate-storage";
-import { previewCoCreatePromptPayload } from "@/lib/cocreate-engine";
 import type { BookChapter } from "@/lib/reading-types";
-import type { CoCreateMode } from "@/lib/cocreate-types";
 
 
 type CoreDebugMode = "chat" | "moments" | "calendar";
@@ -133,7 +130,6 @@ export function DebugPromptPanel() {
     const [readingMode, setReadingMode] = useState<"annotate" | "discuss">("annotate");
     const [dwellingMode, setDwellingMode] = useState<DwellingRefreshMode | "explore">("full");
     const [noteWallMode, setNoteWallMode] = useState<"note" | "reply">("note");
-    const [coCreateMode, setCoCreateMode] = useState<CoCreateMode>("write");
 
     // Shared
     const [error, setError] = useState<string | null>(null);
@@ -450,8 +446,7 @@ export function DebugPromptPanel() {
                     : [];
                 result = await previewNoteWallPromptPayload(extraCharacterId, noteWallMode, wall.notes, candidates);
             } else {
-                const session = loadCoCreateSession(extraCharacterId);
-                result = await previewCoCreatePromptPayload(session, coCreateMode);
+                throw new Error("这个应用暂不支持预览");
             }
             setExtraResult(result);
             setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
@@ -785,9 +780,6 @@ export function DebugPromptPanel() {
         if (extraAppId === "notewall" && noteWallMode === "reply") {
             return "实际上下文以便签墙真实触发的便签和评论注入，此处仅取候选便签模拟";
         }
-        if (extraAppId === "cocreate") {
-            return "实际上下文以共创当前会话和刚发送内容注入，此处仅基于已保存会话模拟";
-        }
         return null;
     };
 
@@ -828,12 +820,6 @@ export function DebugPromptPanel() {
                 <select value={noteWallMode} onChange={e => setNoteWallMode(e.target.value as "note" | "reply")} className="pv-select">
                     <option value="note">生成便签</option>
                     <option value="reply">回复便签</option>
-                </select>
-            )}
-            {extraAppId === "cocreate" && (
-                <select value={coCreateMode} onChange={e => setCoCreateMode(e.target.value as CoCreateMode)} className="pv-select">
-                    <option value="write">写作</option>
-                    <option value="discuss">讨论</option>
                 </select>
             )}
             {renderPreviewBtn(handleExtraPreview, loading || !extraCharacterId)}
