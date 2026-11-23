@@ -6,7 +6,6 @@ export type IconId =
   | "music"
   | "reading"
   | "game"
-  | "xiaohongshu"
   | "dwelling"
   | "shopping"
   | "calendar"
@@ -49,7 +48,6 @@ export const PAGE_1_DEFAULT: IconId[] = ["chat", "diary", "music", "calendar", "
 
 export const PAGE_2_DEFAULT: IconId[] = [
   "game",
-  "xiaohongshu",
   "dwelling"
 ];
 
@@ -64,12 +62,6 @@ export const ICONS: Record<IconId, IconMeta> = {
   music: { id: "music", label: "\u97F3\u4E50", tone: "var(--c-icon-coral)", placeholder: false },
   reading: { id: "reading", label: "\u9605\u8BFB", tone: "var(--c-icon-amber)", placeholder: false },
   game: { id: "game", label: "游戏", tone: "var(--c-icon-blue)", placeholder: false },
-  xiaohongshu: {
-    id: "xiaohongshu",
-    label: "\u5C0F\u7EA2\u4E66",
-    tone: "var(--c-icon-rose)",
-    placeholder: false
-  },
   dwelling: {
     id: "dwelling",
     label: "栖所",

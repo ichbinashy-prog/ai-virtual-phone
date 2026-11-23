@@ -9,7 +9,7 @@ import {
 } from "@/lib/checkphone-settings";
 
 /** 双语显示组件用到的配色变体。 */
-export type BilingualTone = "default" | "light" | "xiaohongshu" | "shopping";
+export type BilingualTone = "default" | "light" | "shopping";
 
 type BilingualTextProps = {
   text: string;

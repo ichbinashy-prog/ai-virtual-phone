@@ -53,7 +53,6 @@ const MDI_PATHS: Record<IconId, string> = {
   cocreate: mdiFeather,
   game: mdiGamepadVariant,
   appmarket: mdiPackageVariant,
-  xiaohongshu: mdiPackageVariant,
   shopping: mdiShopping,
   calendar: mdiCalendarMonth,
   vnmode: mdiScriptTextOutline,

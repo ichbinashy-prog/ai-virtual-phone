@@ -18,8 +18,6 @@ import { loadGameProjectionEntries } from "./game-storage";
 import { loadDiaryEntries } from "./diary-entry-storage";
 import type { DiaryEntry, DiaryEntryBlock } from "./diary-entry-types";
 import { loadNoteWallProjectionEntries } from "./notewall-memory";
-import { loadXiaohongshuProjectionEntries } from "./xiaohongshu-memory";
-import { formatXiaohongshuShareForPrompt } from "./chat-share";
 import { loadBlackMarketTheaterProjectionEntries } from "./black-market-storage";
 import { loadCoCreateProjectionEntries } from "./cocreate-memory";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
@@ -48,8 +46,8 @@ function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
 
 export type NativeTimelineEntry = {
     id: string;
-    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "cocreate" | "custom_app";
-    sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "cocreate_project" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
+    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "cocreate" | "custom_app";
+    sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "black_market_theater" | "cocreate_project" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
     sessionId?: string;
@@ -242,12 +240,6 @@ export function loadNativeTimeline(
                     itemsText: msg.mediaData?.paymentRequestItemsText,
                 });
                 else if (msg.mediaType === "music_share") content = `[音乐分享:${msg.mediaData?.musicTitle || ""}]`;
-                else if (msg.mediaType === "xiaohongshu_note_share") content = formatXiaohongshuShareForPrompt({
-                    author: msg.mediaData?.xiaohongshuAuthor,
-                    title: msg.mediaData?.xiaohongshuTitle,
-                    body: msg.mediaData?.xiaohongshuBody,
-                    description: msg.mediaData?.xiaohongshuDescription,
-                });
                 else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
             }
 
@@ -353,12 +345,6 @@ export function loadNativeTimeline(
                 else if (msg.mediaType === "voice_call" || msg.mediaType === "video_call") content = `[我发起了${msg.mediaType === "voice_call" ? "语音" : "视频"}通话]`;
                 else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
                 else if (msg.mediaType === "music_share") content = `[音乐分享:${msg.mediaData?.musicTitle || ""}]`;
-                else if (msg.mediaType === "xiaohongshu_note_share") content = formatXiaohongshuShareForPrompt({
-                    author: msg.mediaData?.xiaohongshuAuthor,
-                    title: msg.mediaData?.xiaohongshuTitle,
-                    body: msg.mediaData?.xiaohongshuBody,
-                    description: msg.mediaData?.xiaohongshuDescription,
-                });
                 else if (msg.mediaType === "media_file") {
                     const ft = msg.mediaData?.fileType;
                     const label = msg.mediaData?.fileName || "文件";
@@ -651,26 +637,6 @@ export function loadNativeTimeline(
         });
     }
 
-    // ── Xiaohongshu projections ──
-    const xiaohongshuEntries = loadXiaohongshuProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const xiaohongshuEntry of xiaohongshuEntries) {
-        entries.push({
-            id: xiaohongshuEntry.id,
-            sourceApp: "xiaohongshu",
-            sourceDetail: "xiaohongshu",
-            authorType: "character",
-            timestamp: xiaohongshuEntry.timestamp,
-            content: formatStoredPromptEventContent(xiaohongshuEntry.content, {
-                label: "小红书",
-                timestamp: xiaohongshuEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
     // ── Co-create projections ──
     const cocreateEntries = loadCoCreateProjectionEntries(characterId, {
         afterTimestamp: options?.afterTimestamp,
@@ -722,7 +688,7 @@ export function loadNativeTimeline(
 }
 
 // Fixed order — lower = further from LLM output (appears higher in prompt)
-const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, xiaohongshu: 1.5, vn: 2, theater: 2.2, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
+const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, vn: 2, theater: 2.2, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
 // Map appId → XML tag name for the "current feature" wrapper
 const FEATURE_TAG: Record<string, string> = {
     chat: "recent_chat",
@@ -732,7 +698,6 @@ const FEATURE_TAG: Record<string, string> = {
     adventure: "recent_game",
     game: "recent_game",
     diary: "recent_notewall",
-    xiaohongshu: "recent_xiaohongshu",
     cocreate: "recent_cocreate",
 };
 
@@ -927,11 +892,6 @@ export function prepareShortTermContext(
     const noteWallEntries = timeline.filter(e => e.sourceApp === "diary" && e.sourceDetail === "notewall");
     if (noteWallEntries.length > 0) {
         raw.push({ tag: "recent_notewall", order: FEATURE_ORDER.notewall, entries: noteWallEntries });
-    }
-
-    const xiaohongshuEntries = timeline.filter(e => e.sourceApp === "xiaohongshu");
-    if (xiaohongshuEntries.length > 0) {
-        raw.push({ tag: "recent_xiaohongshu", order: FEATURE_ORDER.xiaohongshu, entries: xiaohongshuEntries });
     }
 
     const cocreateEntries = timeline.filter(e => e.sourceApp === "cocreate");
@@ -1168,11 +1128,6 @@ export function prepareGroupShortTermContext(
         raw.push({ tag: "recent_notewall", order: FEATURE_ORDER.notewall, entries: noteWallEntries });
     }
 
-    const xiaohongshuEntries = timeline.filter(e => e.sourceApp === "xiaohongshu");
-    if (xiaohongshuEntries.length > 0) {
-        raw.push({ tag: "recent_xiaohongshu", order: FEATURE_ORDER.xiaohongshu, entries: xiaohongshuEntries });
-    }
-
     const cocreateEntries = timeline.filter(e => e.sourceApp === "cocreate");
     if (cocreateEntries.length > 0) {
         raw.push({ tag: "recent_cocreate", order: FEATURE_ORDER.cocreate, entries: cocreateEntries });
@@ -1272,8 +1227,7 @@ export function prepareGroupShortTermContext(
                     entry.sourceApp === "moments" ? "recent_moments" :
                         entry.sourceApp === "map" ? "recent_game" :
                             entry.sourceApp === "game" ? "recent_game" :
-                                entry.sourceApp === "xiaohongshu" ? "recent_xiaohongshu" :
-                                    entry.sourceApp === "cocreate" ? "recent_cocreate" :
+                                entry.sourceApp === "cocreate" ? "recent_cocreate" :
                                                     entry.sourceApp === "custom_app" ? "recent_custom_app" :
                                                         entry.sourceApp === "story" && entry.sourceDetail === "black_market_theater" ? "recent_theater" :
                                                             entry.sourceApp === "diary" && entry.sourceDetail === "diary_entry" ? "recent_diary" :

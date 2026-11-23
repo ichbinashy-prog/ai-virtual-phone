@@ -38,8 +38,6 @@ import { loadDiaryEntries } from "@/lib/diary-entry-storage";
 import { previewDiaryEntryPromptPayload } from "@/lib/diary-entry-engine";
 import { fetchNoteWall, fetchNoteWallComments } from "@/lib/notewall-client";
 import { previewNoteWallPromptPayload, type NoteWallReplyCandidate } from "@/lib/notewall-engine";
-import { loadXiaohongshuState } from "@/lib/xiaohongshu-storage";
-import { previewXiaohongshuPromptPayload } from "@/lib/xiaohongshu-engine";
 import { loadCoCreateSession } from "@/lib/cocreate-storage";
 import { previewCoCreatePromptPayload } from "@/lib/cocreate-engine";
 import { previewShoppingPromptPayload } from "@/lib/shopping-engine";
@@ -151,7 +149,6 @@ export function DebugPromptPanel() {
     const [readingMode, setReadingMode] = useState<"annotate" | "discuss">("annotate");
     const [dwellingMode, setDwellingMode] = useState<DwellingRefreshMode | "explore">("full");
     const [noteWallMode, setNoteWallMode] = useState<"note" | "reply">("note");
-    const [xiaohongshuMode, setXiaohongshuMode] = useState<"activity" | "reaction" | "comment" | "mention">("activity");
     const [coCreateMode, setCoCreateMode] = useState<CoCreateMode>("write");
     const [shoppingMode, setShoppingMode] = useState<"catalog" | "search">("catalog");
     const [shoppingQuery, setShoppingQuery] = useState("礼物");
@@ -506,9 +503,6 @@ export function DebugPromptPanel() {
                     })))
                     : [];
                 result = await previewNoteWallPromptPayload(extraCharacterId, noteWallMode, wall.notes, candidates);
-            } else if (extraAppId === "xiaohongshu") {
-                const state = loadXiaohongshuState();
-                result = await previewXiaohongshuPromptPayload(extraCharacterId, xiaohongshuMode, state.notes, state.settings);
             } else if (extraAppId === "cocreate") {
                 const session = loadCoCreateSession(extraCharacterId);
                 result = await previewCoCreatePromptPayload(session, coCreateMode);
@@ -885,9 +879,6 @@ export function DebugPromptPanel() {
         if (extraAppId === "notewall" && noteWallMode === "reply") {
             return "实际上下文以便签墙真实触发的便签和评论注入，此处仅取候选便签模拟";
         }
-        if (extraAppId === "xiaohongshu") {
-            return "实际上下文以小红书当前触发的笔记、评论或@注入，此处仅取现有数据模拟";
-        }
         if (extraAppId === "cocreate") {
             return "实际上下文以共创当前会话和刚发送内容注入，此处仅基于已保存会话模拟";
         }
@@ -934,14 +925,6 @@ export function DebugPromptPanel() {
                 <select value={noteWallMode} onChange={e => setNoteWallMode(e.target.value as "note" | "reply")} className="pv-select">
                     <option value="note">生成便签</option>
                     <option value="reply">回复便签</option>
-                </select>
-            )}
-            {extraAppId === "xiaohongshu" && (
-                <select value={xiaohongshuMode} onChange={e => setXiaohongshuMode(e.target.value as "activity" | "reaction" | "comment" | "mention")} className="pv-select">
-                    <option value="activity">浏览互动</option>
-                    <option value="reaction">回应用户笔记</option>
-                    <option value="comment">回复评论</option>
-                    <option value="mention">回复@</option>
                 </select>
             )}
             {extraAppId === "cocreate" && (

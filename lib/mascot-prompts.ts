@@ -539,7 +539,6 @@ prompt 仅在所有 tag 都匹配当前场景时才会注入。
 · cocreate — 共创小说
 · calendar — 日程生成
 · diary — 日记 / 便签墙
-· xiaohongshu — 小红书 app
 · dwelling — 栖所（查看角色的住处状态）
 · reading — 阅读 app
 · adventure — 跑团冒险
@@ -551,7 +550,6 @@ prompt 仅在所有 tag 都匹配当前场景时才会注入。
 · followup — chat 子细化（追更）
 · timed_wake — chat 子细化（稍后主动联系触发）
 · explore / items / full — dwelling 子细化
-· activity / reaction / comment / mention — xiaohongshu 子细化
 · entries / notewall / notewall_reply — diary 子细化
 · annotate / discuss — reading 子细化
 · write / discuss — cocreate 子细化

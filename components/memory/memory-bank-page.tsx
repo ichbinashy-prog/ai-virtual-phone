@@ -81,7 +81,6 @@ const MEMORY_SOURCE_OPTIONS: Array<{ key: MemorySourceKey; label: string }> = [
     { key: "group_chat", label: "群聊上下文" },
     { key: "moments", label: "朋友圈" },
     { key: "diary", label: "手记便签" },
-    { key: "xiaohongshu", label: "小红书" },
     { key: "cocreate", label: "共创" },
     { key: "game", label: "内置小游戏" },
     { key: "story", label: "剧情小剧场" },

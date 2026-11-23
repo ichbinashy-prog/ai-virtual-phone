@@ -34,7 +34,6 @@ export type MemoryConfig = {
         group_chat?: boolean;
         moments?: boolean;
         diary?: boolean;
-        xiaohongshu?: boolean;
         cocreate?: boolean;
         game?: boolean;
         story?: boolean;
@@ -119,7 +118,6 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
         group_chat: true,
         moments: true,
         diary: true,
-        xiaohongshu: true,
         cocreate: true,
         game: true,
         story: true,
