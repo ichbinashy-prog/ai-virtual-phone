@@ -11,7 +11,6 @@ import { parseAIResponse, type ParsedMessagePart } from "./rich-message-parser";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "./chat-status-region";
 import { splitBilingualText } from "./bilingual-text";
 import { resolveVoiceConfig, synthesizeSpeech } from "./tts-service";
-import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 
 // ── iLink 实际消息格式 ────────────────────────────────────────
 type ILinkTextItem = { type: 1; text_item: { text: string } };
@@ -53,7 +52,6 @@ function getMediaLabel(part: ParsedMessagePart): string {
     const data = part.mediaData || {};
     return cleanText(data.label)
         || cleanText(data.musicTitle)
-        || cleanText(data.giftName)
         || cleanText(part.content);
 }
 
@@ -97,14 +95,6 @@ function partToWeixinText(part: ParsedMessagePart, charName: string): string | n
     if (part.mediaType === "decline_red_packet") return `${charName}退回了红包`;
     if (part.mediaType === "accept_transfer") return `${charName}接受了转账`;
     if (part.mediaType === "decline_transfer") return `${charName}拒收了转账`;
-    if (part.mediaType === "payment_request") return formatShoppingPaymentRequestHistory({
-        amount: data.amount,
-        amountLabel: data.paymentRequestAmountLabel,
-        items: data.paymentRequestItems,
-        itemsText: data.paymentRequestItemsText,
-    });
-    if (part.mediaType === "accept_payment_request") return `${charName}接受了代付`;
-    if (part.mediaType === "decline_payment_request") return `${charName}拒绝了代付`;
 
     return content || null;
 }
@@ -379,128 +369,6 @@ function renderTransferCard(part: ParsedMessagePart): string | null {
     return canvas.toDataURL("image/png");
 }
 
-function renderPaymentRequestCard(part: ParsedMessagePart): string | null {
-    const data = part.mediaData || {};
-    const canvasPack = makeCanvas(260, 132);
-    if (!canvasPack) return null;
-    const { canvas, ctx } = canvasPack;
-    const amountText = moneyText(data.amount) || (cleanText(data.paymentRequestAmountLabel) ? `¥${cleanText(data.paymentRequestAmountLabel)}` : "¥0");
-    const itemsText = cleanText(data.paymentRequestItemsText)
-        || (Array.isArray(data.paymentRequestItems)
-            ? data.paymentRequestItems
-                .map(item => `${cleanText(item?.title)}/${cleanText(item?.detail)}/${cleanText(item?.priceLabel)}/${cleanText(item?.quantityLabel)}`)
-                .filter(Boolean)
-                .join("; ")
-            : "");
-
-    ctx.save();
-    clipRoundedRect(ctx, 0, 0, 260, 132, 14);
-
-    const gradient = ctx.createLinearGradient(0, 0, 260, 88);
-    gradient.addColorStop(0, "#43b883");
-    gradient.addColorStop(1, "#2b8f72");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 260, 88);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 88, 260, 44);
-
-    drawMoneyIcon(ctx, 18, 26, 36, "rgba(255,255,255,0.22)");
-    ctx.fillStyle = "#ffffff";
-    ctx.font = canvasFont(800, 24);
-    drawSingleLineText(ctx, amountText, 66, 42, 166);
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
-    ctx.font = canvasFont(500, 13);
-    drawSingleLineText(ctx, "请TA代付", 66, 64, 166);
-
-    ctx.fillStyle = "#3f4f49";
-    ctx.font = canvasFont(600, 12);
-    drawWrappedText(ctx, itemsText || "商品", 16, 108, 198, 15, 2);
-    ctx.fillStyle = "#8a8a8a";
-    ctx.font = canvasFont(500, 11);
-    ctx.textAlign = "right";
-    const status = data.status === "paid" ? "已代付" : data.status === "declined" ? "已拒绝" : "待代付";
-    ctx.fillText(status, 244, 120);
-    ctx.textAlign = "left";
-    ctx.restore();
-    return canvas.toDataURL("image/png");
-}
-
-function renderGiftCard(part: ParsedMessagePart): string | null {
-    const data = part.mediaData || {};
-    const title = cleanText(data.giftName) || cleanText(data.label) || "礼物";
-    const merchant = cleanText(data.giftMerchantLabel) || "角色赠礼";
-    const recipient = cleanText(data.recipientName);
-    const serial = (cleanText(data.shoppingGiftId) || cleanText(data.giftOrderId) || title || "gift")
-        .replace(/[^a-z0-9]/gi, "")
-        .slice(-6)
-        .toUpperCase() || "GIFT01";
-    const canvasPack = makeCanvas(248, 338);
-    if (!canvasPack) return null;
-    const { canvas, ctx } = canvasPack;
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, 248, 338);
-    ctx.strokeStyle = "rgba(0,0,0,0.08)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, 247, 337);
-
-    ctx.fillStyle = "#8e8a82";
-    ctx.font = canvasFont(700, 11);
-    ctx.fillText("GIFT CARD", 20, 30);
-    ctx.fillStyle = "#2c3440";
-    ctx.font = canvasFont(400, 12);
-    drawSingleLineText(ctx, merchant, 20, 51, 128);
-    fillRoundedRect(ctx, 180, 20, 48, 24, 4, "rgba(0,0,0,0.055)");
-    ctx.fillStyle = "#2c3440";
-    ctx.font = canvasFont(700, 11);
-    ctx.fillText("已送出", 187, 36);
-
-    ctx.strokeStyle = "rgba(0,0,0,0.12)";
-    ctx.beginPath();
-    ctx.moveTo(20, 74);
-    ctx.lineTo(228, 74);
-    ctx.stroke();
-
-    ctx.fillStyle = "#8e8a82";
-    ctx.font = canvasFont(700, 10);
-    ctx.fillText("SELECTED GIFT", 20, 106);
-    ctx.fillStyle = "#2c3440";
-    ctx.font = canvasFont(600, 24);
-    drawWrappedText(ctx, title, 20, 136, 208, 28, 3);
-
-    const cells: Array<[string, string, boolean?]> = [
-        ...(recipient ? [["收礼人", recipient, true] as [string, string, boolean]] : []),
-        ["编号", `G-${serial}`],
-        ["来源", merchant],
-        ["礼物值", cleanText(data.giftPriceLabel) || "心意礼物"],
-    ];
-    let x = 20;
-    let y = 220;
-    cells.slice(0, 4).forEach(([label, value, strong], index) => {
-        x = index % 2 === 0 ? 20 : 132;
-        y = 220 + Math.floor(index / 2) * 48;
-        ctx.fillStyle = "#8e8a82";
-        ctx.font = canvasFont(400, 10);
-        ctx.fillText(label, x, y);
-        ctx.fillStyle = strong ? "#2c3440" : "#5f6670";
-        ctx.font = canvasFont(strong ? 700 : 400, 12);
-        drawSingleLineText(ctx, value, x, y + 20, 88);
-    });
-
-    ctx.strokeStyle = "rgba(0,0,0,0.12)";
-    ctx.beginPath();
-    ctx.moveTo(20, 300);
-    ctx.lineTo(228, 300);
-    ctx.stroke();
-    ctx.fillStyle = "#8e8a82";
-    ctx.font = canvasFont(700, 10);
-    ctx.fillText("GIFT CERTIFICATE", 20, 322);
-    ctx.textAlign = "right";
-    ctx.fillText("AI PHONE", 228, 322);
-    ctx.textAlign = "left";
-    return canvas.toDataURL("image/png");
-}
-
 function renderPhotoCard(part: ParsedMessagePart): string | null {
     const label = getMediaLabel(part) || "照片";
     const canvasPack = makeCanvas(180, 180);
@@ -694,8 +562,6 @@ async function renderMediaCard(part: ParsedMessagePart, charName: string): Promi
     switch (part.mediaType) {
         case "red_packet": return renderRedPacketCard(part);
         case "transfer": return renderTransferCard(part);
-        case "payment_request": return renderPaymentRequestCard(part);
-        case "gift": return renderGiftCard(part);
         case "image": return renderPhotoCard(part);
         case "location": return renderLocationCard(part);
         case "music":
@@ -906,8 +772,7 @@ async function handleIncomingMessage(
 
         if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;
         if (p.mediaType === "accept_red_packet" || p.mediaType === "decline_red_packet"
-            || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer"
-            || p.mediaType === "accept_payment_request" || p.mediaType === "decline_payment_request") continue;
+            || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer") continue;
         if (p.mediaType === "poke") {
             const pokeSender = (p.mediaData?.pokeSender === "我" ? charName : p.mediaData?.pokeSender) || charName;
             const pokeTarget = p.mediaData?.pokeTarget || "你";

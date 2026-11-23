@@ -6,7 +6,6 @@ export type IconId =
   | "music"
   | "reading"
   | "dwelling"
-  | "shopping"
   | "calendar"
   | "moments"
   | "group_chat"
@@ -43,7 +42,7 @@ export type IconMeta = {
   path?: string;
 };
 
-export const PAGE_1_DEFAULT: IconId[] = ["chat", "diary", "music", "calendar", "shopping", "reading"];
+export const PAGE_1_DEFAULT: IconId[] = ["chat", "diary", "music", "calendar", "reading"];
 
 export const PAGE_2_DEFAULT: IconId[] = ["dwelling"];
 
@@ -63,7 +62,6 @@ export const ICONS: Record<IconId, IconMeta> = {
     tone: "var(--c-icon-rose)",
     placeholder: false
   },
-  shopping: { id: "shopping", label: "\u8D2D\u7269", tone: "var(--c-icon-amber)", placeholder: false },
   calendar: { id: "calendar", label: "\u65E5\u5386", tone: "var(--c-icon-rose)", placeholder: true },
   moments: { id: "moments", label: "\u670B\u53CB\u5708", tone: "var(--c-icon-lilac)", placeholder: false },
   group_chat: { id: "group_chat", label: "\u7FA4\u804A", tone: "var(--c-icon-teal)", placeholder: false },

@@ -410,52 +410,6 @@ export const CHAT_SESSION_CSS_EXAMPLE = `/* ═══ 单独聊天室 CSS 示例
   background: var(--c-icon-active);
 }
 
-/* 礼物卡片 */
-.chat-gift-card {
-  background: #ffffff;
-  border: none;
-  border-radius: 0;
-  overflow: visible;
-  /* 不需要阴影可改为：box-shadow: none; */
-  box-shadow: 0 1px 4px rgba(0,0,0,0.025);
-  margin: 2px 0 4px;
-}
-
-.chat-gift-card-body {
-  background: #ffffff;
-  overflow: visible;
-}
-
-.chat-gift-card-status {
-  background: rgba(0,0,0,0.055);
-  color: var(--c-text-title);
-}
-
-.chat-gift-card-title {
-  color: var(--c-text-title);
-  font-size: calc(24px*var(--app-text-scale,1));
-}
-
-.chat-gift-card-divider {
-  background: rgba(0,0,0,0.12);
-}
-
-.chat-gift-card-footer {
-  border-top: 1px solid rgba(0,0,0,0.12);
-}
-
-.chat-gift-card-cell-label,
-.chat-gift-card-kicker,
-.chat-gift-card-label,
-.chat-gift-card-brand {
-  color: var(--c-icon);
-}
-
-.chat-gift-card-cell-value,
-.chat-gift-card-source {
-  color: var(--c-text);
-}
-
 /* 文字照片卡片 */
 .chat-photo-card {
   background: #ffffff;
@@ -820,52 +774,6 @@ export const CHAT_APP_CSS_EXAMPLE = `/* ═══ 聊天应用 CSS 示例 ══
 .chat-thought-card .chat-html-inline-frame,
 .chat-status-bare .chat-html-inline-frame {
   max-height: min(52vh, 420px);
-}
-
-/* 礼物卡片 */
-.chat-gift-card {
-  background: #ffffff;
-  border: none;
-  border-radius: 0;
-  overflow: visible;
-  /* 不需要阴影可改为：box-shadow: none; */
-  box-shadow: 0 1px 4px rgba(0,0,0,0.025);
-  margin: 2px 0 4px;
-}
-
-.chat-gift-card-body {
-  background: #ffffff;
-  overflow: visible;
-}
-
-.chat-gift-card-status {
-  background: rgba(0,0,0,0.055);
-  color: var(--c-text-title);
-}
-
-.chat-gift-card-title {
-  color: var(--c-text-title);
-  font-size: calc(24px*var(--app-text-scale,1));
-}
-
-.chat-gift-card-divider {
-  background: rgba(0,0,0,0.12);
-}
-
-.chat-gift-card-footer {
-  border-top: 1px solid rgba(0,0,0,0.12);
-}
-
-.chat-gift-card-cell-label,
-.chat-gift-card-kicker,
-.chat-gift-card-label,
-.chat-gift-card-brand {
-  color: var(--c-icon);
-}
-
-.chat-gift-card-cell-value,
-.chat-gift-card-source {
-  color: var(--c-text);
 }
 
 /* 文字照片卡片 */

@@ -40,7 +40,6 @@ import { fetchNoteWall, fetchNoteWallComments } from "@/lib/notewall-client";
 import { previewNoteWallPromptPayload, type NoteWallReplyCandidate } from "@/lib/notewall-engine";
 import { loadCoCreateSession } from "@/lib/cocreate-storage";
 import { previewCoCreatePromptPayload } from "@/lib/cocreate-engine";
-import { previewShoppingPromptPayload } from "@/lib/shopping-engine";
 import { hydrateMapStorage, loadMapWorlds, getLatestSave } from "@/lib/map-storage";
 import { previewAdventureCompanionPromptPayload } from "@/lib/map-rpg-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
@@ -150,8 +149,6 @@ export function DebugPromptPanel() {
     const [dwellingMode, setDwellingMode] = useState<DwellingRefreshMode | "explore">("full");
     const [noteWallMode, setNoteWallMode] = useState<"note" | "reply">("note");
     const [coCreateMode, setCoCreateMode] = useState<CoCreateMode>("write");
-    const [shoppingMode, setShoppingMode] = useState<"catalog" | "search">("catalog");
-    const [shoppingQuery, setShoppingQuery] = useState("礼物");
     const [adventureWorldId, setAdventureWorldId] = useState<string>("");
     const [adventureStorageVersion, setAdventureStorageVersion] = useState(0);
     const [adventureInstructionMode, setAdventureInstructionMode] = useState<"turn" | "exit">("turn");
@@ -462,8 +459,7 @@ export function DebugPromptPanel() {
     }
 
     async function handleExtraPreview() {
-        const requiresCharacter = extraAppId !== "shopping";
-        if (requiresCharacter && !extraCharacterId) return;
+        if (!extraCharacterId) return;
         setError(null);
         setLoading(true);
         try {
@@ -506,8 +502,6 @@ export function DebugPromptPanel() {
             } else if (extraAppId === "cocreate") {
                 const session = loadCoCreateSession(extraCharacterId);
                 result = await previewCoCreatePromptPayload(session, coCreateMode);
-            } else if (extraAppId === "shopping") {
-                result = await previewShoppingPromptPayload(shoppingMode, { query: shoppingQuery });
             } else {
                 if (!selectedAdventureSave) throw new Error("请先选择一个有存档的冒险世界");
                 const agent = selectedAdventureSave.agents.find(item => item.characterId === extraCharacterId);
@@ -895,7 +889,7 @@ export function DebugPromptPanel() {
 
     const renderExtraControls = () => (
         <>
-            {extraAppId !== "shopping" && renderCharSelect(extraCharacterId, setExtraCharacterId)}
+            {renderCharSelect(extraCharacterId, setExtraCharacterId)}
             {extraAppId === "reading" && (
                 <>
                     <select value={readingMode} onChange={e => setReadingMode(e.target.value as "annotate" | "discuss")} className="pv-select">
@@ -933,17 +927,6 @@ export function DebugPromptPanel() {
                     <option value="discuss">讨论</option>
                 </select>
             )}
-            {extraAppId === "shopping" && (
-                <>
-                    <select value={shoppingMode} onChange={e => setShoppingMode(e.target.value as "catalog" | "search")} className="pv-select">
-                        <option value="catalog">首页推荐</option>
-                        <option value="search">搜索结果</option>
-                    </select>
-                    {shoppingMode === "search" && (
-                        <input value={shoppingQuery} onChange={e => setShoppingQuery(e.target.value)} className="pv-select" placeholder="搜索词" />
-                    )}
-                </>
-            )}
             {extraAppId === "adventure" && (
                 <>
                     <select value={adventureWorldId} onChange={e => setAdventureWorldId(e.target.value)} className="pv-select">
@@ -958,7 +941,7 @@ export function DebugPromptPanel() {
                     </select>
                 </>
             )}
-            {renderPreviewBtn(handleExtraPreview, loading || (extraAppId !== "shopping" && !extraCharacterId))}
+            {renderPreviewBtn(handleExtraPreview, loading || !extraCharacterId)}
             {renderExtraPreviewWarning()}
         </>
     );

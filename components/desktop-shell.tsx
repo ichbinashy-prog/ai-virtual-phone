@@ -32,7 +32,6 @@ import { MascotFloat } from "@/components/mascot/mascot-float";
 import { MascotPreviewHost } from "@/components/mascot/mascot-preview-host";
 import { useMusicControlsOptional } from "@/lib/music-context";
 import { PhoneResourcesApp, type ResourceSubPage } from "@/components/phone-resources-app";
-import { ShoppingApp } from "@/components/shopping/shopping-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
 import { CoCreateApp } from "@/components/cocreate/cocreate-app";
 import { AppMarketApp } from "@/components/app-market/app-market-app";
@@ -1070,10 +1069,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const pendingCustomAppBackgroundToolsRef = useRef<Map<string, PendingCustomAppBackgroundTool>>(new Map());
   const [resourcesInitialPage, setResourcesInitialPage] = useState<ResourceSubPage>("main");
   const [dwellingMounted, setDwellingMounted] = useState(false);
-  const [shoppingMounted, setShoppingMounted] = useState(false);
-  const [shoppingBusy, setShoppingBusy] = useState(false);
   if (activeApp === "dwelling" && !dwellingMounted) setDwellingMounted(true);
-  if (activeApp === "shopping" && !shoppingMounted) setShoppingMounted(true);
   const [widgets, setWidgets] = useState<WidgetInstance[]>([]);
   const [incomingCall, setIncomingCall] = useState<{
     sessionId: string; type: "voice" | "video"; charName: string; charAvatar: string | null; isGroup?: boolean;
@@ -3850,17 +3846,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (targetPageIndex !== page) setCurrentPageIndex(targetPageIndex);
   }, [editMode, getSwipePageWidth, pageCount, setSwipeDrag]);
 
-  const handleCloseShopping = useCallback((isBusy?: boolean) => {
-    const shouldKeepMounted = isBusy ?? shoppingBusy;
-    setActiveApp(null);
-    if (shouldKeepMounted) {
-      setNotice("购物正在后台生成，完成后会自动更新。");
-      return;
-    }
-    setShoppingBusy(false);
-    setShoppingMounted(false);
-  }, [shoppingBusy]);
-
   function closeCustomAppRunner(app: InstalledCustomApp): void {
     const launchState = customAppLaunchContext?.appId === app.id ? customAppLaunchContext : null;
     setCustomAppLaunchContext(null);
@@ -4050,10 +4035,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
     if (activeApp === "dwelling") {
       // DwellingApp is rendered separately (kept alive) — see below
-      return null;
-    }
-
-    if (activeApp === "shopping") {
       return null;
     }
 
@@ -4653,7 +4634,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   </>
                 ) : (
                   <>
-                    <section className="phone-app-pane" style={activeApp === "dwelling" || activeApp === "shopping" ? { display: "none" } : undefined}>
+                    <section className="phone-app-pane" style={activeApp === "dwelling" ? { display: "none" } : undefined}>
                       {renderAppBody()}
                     </section>
                     {/* DwellingApp stays mounted while generating — auto-unmounts when idle */}
@@ -4667,21 +4648,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       </section>
                     )}
                   </>
-                )}
-                {shoppingMounted && (
-                  <section className="phone-app-pane" style={activeApp !== "shopping" ? { display: "none" } : undefined}>
-                    <ShoppingApp
-                      onClose={handleCloseShopping}
-                      visible={activeApp === "shopping"}
-                      onBusyChange={setShoppingBusy}
-                      onIdle={() => {
-                        if (activeApp !== "shopping") {
-                          setShoppingBusy(false);
-                          setShoppingMounted(false);
-                        }
-                      }}
-                    />
-                  </section>
                 )}
               </div>
 

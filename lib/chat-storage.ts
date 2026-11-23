@@ -106,9 +106,7 @@ export type ChatMessage = {
         | "poke" | "sticker" | "quote" | "dice"
         | "voice_call" | "video_call"
         | "accept_red_packet" | "decline_red_packet" | "accept_transfer" | "decline_transfer"
-        | "payment_request" | "accept_payment_request" | "decline_payment_request"
         | "music" | "music_share" | "music_notify" | "music_not_found"
-        | "gift"
         | "contact_card"
         | "app_card"
         | "tool_notice"
@@ -126,7 +124,7 @@ export type ChatMessage = {
         amount?: number;          // 红包/转账金额
         count?: number;           // 红包个数
         label?: string;           // 红包留言/转账备注/照片描述/位置名/表情名
-        status?: "pending" | "opened" | "received" | "declined" | "paid" | "canceled";  // 红包/转账/代付状态
+        status?: "pending" | "opened" | "received" | "declined" | "canceled";  // 红包/转账状态
         quoteMessageId?: string;  // 引用消息 ID
         quotePreview?: string;    // 引用消息预览文本
         quoteRole?: ChatMessageRole; // 引用消息的 role
@@ -143,34 +141,6 @@ export type ChatMessage = {
         walletTransactionId?: string; // 发送红包/转账时扣款流水
         walletRefundTransactionId?: string; // 被拒收/退回时退款流水
         walletDepositTransactionId?: string; // 领取红包/转账时入账流水
-        shoppingGiftId?: string; // 购物订单中的可送礼物实例 ID
-        giftOrderId?: string;    // 礼物来源订单 ID
-        giftItemId?: string;     // 礼物来源商品 ID
-        giftName?: string;       // 礼物商品名
-        giftMerchantLabel?: string; // 礼物来源商家
-        giftPriceLabel?: string; // 礼物商品价格
-        giftPreviewIcon?: string;// 礼物展示图标
-        giftTone?: "ivory" | "mist" | "blush" | "graphite";
-        giftDeliveredAt?: string;// 到货时间
-        giftSentAt?: string;     // 送出时间
-        paymentRequestId?: string; // 代付请求 ID
-        shoppingOrderId?: string;  // 代付关联购物订单 ID
-        paymentRequestAmountLabel?: string; // 代付金额展示
-        paymentRequestItemsText?: string;   // AI 输出的代付商品文本
-        paymentRequestItems?: Array<{
-            title: string;
-            detail: string;
-            priceLabel: string;
-            quantityLabel: string;
-        }>;
-        paymentRequestSummary?: string;
-        paymentRequesterId?: string;
-        paymentRequesterName?: string;
-        paymentPayerId?: string;
-        paymentPayerName?: string;
-        paymentRequestedAt?: string;
-        paymentResolvedAt?: string;
-        paymentWalletTransactionId?: string;
         blackMarketTheaterLocalId?: string;
         blackMarketTheaterTemplateId?: string;
         blackMarketTheaterTitle?: string;
@@ -294,9 +264,7 @@ const MEDIA_PREVIEW_MAP: Record<string, string> = {
     image: "[图片]", audio: "[语音]", video: "[视频]",
     red_packet: "[红包]", transfer: "[转账]", location: "[位置]",
     poke: "[拍了拍你]", sticker: "[表情]", quote: "[引用]", dice: "[掷骰子]",
-    gift: "[礼物]",
     contact_card: "[名片]",
-    payment_request: "[代付请求]",
     music: "[音乐]",
     music_share: "[音乐分享]",
     app_card: "[应用卡片]",
@@ -339,7 +307,6 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     // Action notifications: show natural language with user name → "你"
     if (msg.mediaType === "accept_red_packet" || msg.mediaType === "decline_red_packet"
         || msg.mediaType === "accept_transfer" || msg.mediaType === "decline_transfer"
-        || msg.mediaType === "accept_payment_request" || msg.mediaType === "decline_payment_request"
         || msg.mediaType === "group_admin_notice") {
         return toYou(msg.content);
     }

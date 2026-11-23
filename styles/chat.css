@@ -1378,34 +1378,6 @@
   box-shadow: var(--chat-bubble-shadow, 0 2px 6px rgba(0,0,0,0.02)) !important;
 }
 
-/* ── Gift Card ── */
-.chat-gift-card {
-  background: #ffffff;
-  border: none;
-  border-radius: 0;
-  overflow: visible;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.025);
-  margin: 2px 0 4px;
-}
-
-.chat-gift-card-body {
-  background: #ffffff;
-  border-radius: 0;
-  overflow: visible;
-}
-
-.chat-gift-card-status {
-  color: var(--c-text-title);
-  background: rgba(0,0,0,0.055);
-}
-
-.chat-gift-card-divider {
-  background: color-mix(in srgb, var(--c-border) 82%, transparent);
-}
-
-.chat-gift-card-footer {
-  border-top: 1px solid color-mix(in srgb, var(--c-border) 82%, transparent);
-}
 
 /* ── Text Photo Card ── */
 .chat-photo-card {

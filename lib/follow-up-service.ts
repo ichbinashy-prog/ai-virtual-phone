@@ -37,7 +37,6 @@ import { isKnownStickerLabel } from "./sticker-data";
 import { loadCharacters } from "./character-storage";
 import { bgSetInterval, bgSetTimeout } from "./bg-timer";
 import { dispatchChatMessageNotice } from "./chat-notification-events";
-import { settleShoppingPaymentRequest } from "./shopping-payment-request";
 import {
     createPendingChatGeneratedImageData,
     generateAndApplyChatGeneratedImage,
@@ -771,9 +770,7 @@ export function handleFollowUpMediaAction(
     sessionId: string,
     contextMessages: ChatMessage[],
 ) {
-    const targetMediaType = actionType.includes("payment_request")
-        ? "payment_request"
-        : actionType.includes("red_packet") ? "red_packet" : "transfer";
+    const targetMediaType = actionType.includes("red_packet") ? "red_packet" : "transfer";
     const targetMsg = [...contextMessages].reverse().find(
         m => m.role === "user" && m.mediaType === targetMediaType && m.mediaData?.status === "pending"
     );
@@ -783,7 +780,7 @@ export function handleFollowUpMediaAction(
     const userName = "你";
     const responseBatchId = createResponseBatchId();
 
-    let newStatus: "opened" | "received" | "declined" | "paid";
+    let newStatus: "opened" | "received" | "declined";
     let sysText: string;
     let rawResponseText: string;
     if (actionType === "accept_red_packet") {
@@ -798,42 +795,13 @@ export function handleFollowUpMediaAction(
         newStatus = "received";
         sysText = `${charName}已收款`;
         rawResponseText = `[${charName}领取了${userName}的转账]`;
-    } else if (actionType === "accept_payment_request") {
-        newStatus = "paid";
-        sysText = `${charName}接受了${userName}的代付请求`;
-        rawResponseText = `[${charName}接受了${userName}的代付]`;
-        settleShoppingPaymentRequest({
-            orderId: targetMsg.mediaData?.shoppingOrderId,
-            requestId: targetMsg.mediaData?.paymentRequestId,
-            accepted: true,
-            payerCharacterName: charName,
-        });
-    } else if (actionType === "decline_payment_request") {
-        newStatus = "declined";
-        sysText = `${charName}拒绝了${userName}的代付请求`;
-        rawResponseText = `[${charName}拒绝了${userName}的代付]`;
-        settleShoppingPaymentRequest({
-            orderId: targetMsg.mediaData?.shoppingOrderId,
-            requestId: targetMsg.mediaData?.paymentRequestId,
-            accepted: false,
-            payerCharacterName: charName,
-        });
     } else {
         newStatus = "declined";
         sysText = `${charName}退回了${userName}的转账`;
         rawResponseText = `[${charName}退回了${userName}的转账]`;
     }
 
-    if (targetMediaType === "payment_request") {
-        updateMessageMediaData(targetMsg.id, {
-            ...targetMsg.mediaData,
-            status: newStatus,
-            paymentResolvedAt: new Date().toISOString(),
-            paymentPayerName: charName,
-        });
-    } else {
-        updateMessageMediaStatus(targetMsg.id, newStatus as "opened" | "received" | "declined");
-    }
+    updateMessageMediaStatus(targetMsg.id, newStatus as "opened" | "received" | "declined");
     pushChatMessage({
         sessionId,
         role: "system",
@@ -950,8 +918,7 @@ export async function parseAndSaveResponse(
             if (!isKnownStickerLabel(p.mediaData?.label || "", senderIds)) continue;
         }
         if (p.mediaType === "accept_red_packet" || p.mediaType === "decline_red_packet"
-            || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer"
-            || p.mediaType === "accept_payment_request" || p.mediaType === "decline_payment_request") {
+            || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer") {
             handleFollowUpMediaAction(p.mediaType, sessionId, contextMessages);
             continue;
         }
