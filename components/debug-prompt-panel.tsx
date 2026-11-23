@@ -26,8 +26,6 @@ import { loadCharacters } from "@/lib/character-storage";
 import { getAllPosts } from "@/lib/moments-storage";
 import type { LLMMessage } from "@/lib/llm-prompt-assembler";
 import { getWeekStartIso } from "@/lib/calendar-utils";
-import { loadStorySessions, loadStoryMessages } from "@/lib/story-storage";
-import { previewStoryPromptPayload } from "@/lib/story-engine";
 import { loadVnSessions, loadVnMessages } from "@/lib/vn-storage";
 import { previewVnPromptPayload } from "@/lib/vn-engine";
 import { loadChatOfflineTurns } from "@/lib/chat-offline-storage";
@@ -55,7 +53,7 @@ import type { CoCreateMode } from "@/lib/cocreate-types";
 import type { MapWorld, GameSave } from "@/lib/map-types";
 
 
-type CoreDebugMode = "chat" | "moments" | "calendar" | "story" | "vn";
+type CoreDebugMode = "chat" | "moments" | "calendar" | "vn";
 type DebugMode = CoreDebugMode | ExtraPromptAppId;
 
 type UnifiedMessage = {
@@ -134,15 +132,6 @@ export function DebugPromptPanel() {
     } | null>(null);
     const [calendarOwnerId, setCalendarOwnerId] = useState<string>("");
     const [calendarWeekStart, setCalendarWeekStart] = useState<string>(() => getWeekStartIso(new Date()));
-
-    // Story state
-    const [storyResult, setStoryResult] = useState<{
-        messages: LLMMessage[];
-        characterName: string;
-        model: string;
-        presetName: string;
-    } | null>(null);
-    const [storyCharacterId, setStoryCharacterId] = useState<string>("");
 
     // VN state
     const [vnResult, setVnResult] = useState<{
@@ -238,7 +227,6 @@ export function DebugPromptPanel() {
     useEffect(() => {
         setMomentsResult(null);
         setCalendarResult(null);
-        setStoryResult(null);
         setVnResult(null);
         setExtraResult(null);
         setError(null);
@@ -325,15 +313,6 @@ export function DebugPromptPanel() {
                 order: m._debugMeta?.order,
             }));
         }
-        if (mode === "story" && storyResult) {
-            return storyResult.messages.map(m => ({
-                role: m.role,
-                content: m.content,
-                marker: m._debugMeta?.marker,
-                depth: m._debugMeta?.depth,
-                order: m._debugMeta?.order,
-            }));
-        }
         if (mode === "vn" && vnResult) {
             return vnResult.messages.map(m => ({
                 role: m.role,
@@ -361,11 +340,9 @@ export function DebugPromptPanel() {
             ? momentsResult
             : mode === "calendar"
                 ? calendarResult
-                : mode === "story"
-                    ? storyResult
-                    : mode === "vn"
-                        ? vnResult
-                        : extraResult;
+                : mode === "vn"
+                    ? vnResult
+                    : extraResult;
 
     // ── Chat Preview ──
     async function handleChatPreview() {
@@ -426,27 +403,6 @@ export function DebugPromptPanel() {
         } catch (e) {
             setError(e instanceof Error ? e.message : String(e));
             setCalendarResult(null);
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    async function handleStoryPreview() {
-        if (!storyCharacterId) return;
-        setError(null);
-        setLoading(true);
-        try {
-            const session = loadStorySessions().find(s => s.characterId === storyCharacterId);
-            const history = session ? loadStoryMessages(session.id) : [];
-            const result = await previewStoryPromptPayload(storyCharacterId, history, {
-                sessionContextExcludedTags: session?.contextExcludedTags,
-            });
-            setStoryResult(result);
-            setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
-        } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-            setStoryResult(null);
         } finally {
             setLoading(false);
         }
@@ -745,7 +701,6 @@ export function DebugPromptPanel() {
         ["chat", activeChatSession?.isGroup ? "群聊" : "聊天"],
         ["moments", "朋友圈"],
         ["calendar", "日历"],
-        ["story", "剧情"],
         ["vn", "漫卷"],
         ...EXTRA_PROMPT_APPS.map(app => [app.id, app.label] as [DebugMode, string]),
     ];
@@ -1126,12 +1081,6 @@ export function DebugPromptPanel() {
                         {renderPreviewBtn(handleCalendarPreview, loading || !calendarOwnerId)}
                     </>
                 )}
-                {mode === "story" && (
-                    <>
-                        {renderCharSelect(storyCharacterId, setStoryCharacterId)}
-                        {renderPreviewBtn(handleStoryPreview, loading || !storyCharacterId)}
-                    </>
-                )}
                 {mode === "vn" && (
                     <>
                         {renderCharSelect(vnCharacterId, setVnCharacterId)}
@@ -1213,7 +1162,6 @@ export function DebugPromptPanel() {
                             : mode === "moments" ? "选择角色后点击「预览」查看朋友圈 Prompt"
                             : mode === "calendar" ? "选择角色与日期后点击「预览」"
                             : mode === "vn" ? "选择角色后点击「预览」查看漫卷 Prompt"
-                            : mode === "story" ? "选择角色后点击「预览」查看剧情 Prompt"
                             : isExtraPromptMode(mode)
                                 ? EXTRA_PROMPT_APPS.find(app => app.id === mode)?.emptyText ?? "选择 APP 后点击「预览」"
                                 : "选择 APP 后点击「预览」"

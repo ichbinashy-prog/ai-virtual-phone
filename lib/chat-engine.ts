@@ -953,7 +953,7 @@ export async function sendLLMRequest(
             try { options?.onReasoning?.(parsed.reasoning); } catch { /* 捕获回调异常，不影响主流程 */ }
         }
 
-        // Prepend reasoning content as <think> block (only when caller requests it, e.g. story mode)
+        // Prepend reasoning content as <think> block (only when caller requests it)
         if (options?.includeReasoning) {
             const reasoning = parsed.reasoning || "";
             if (reasoning) {

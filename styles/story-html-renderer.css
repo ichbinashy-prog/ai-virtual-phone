@@ -1,0 +1,304 @@
+/* ═══ Shared rich-text renderer (StoryHtmlRenderer) typography ═══ */
+/* Extracted from the removed story-mode stylesheet: these rules style
+   components/ui/story-html-renderer.tsx, which is still used by the
+   dwelling app. Do not delete. */
+.story-richtext {
+-webkit-user-select: none;
+          user-select: none;
+          -webkit-touch-callout: none;
+}
+
+.story-richtext {
+font-size: calc(14px*var(--app-text-scale,1));
+          overflow-x: hidden;
+          overflow-wrap: anywhere;
+          text-align: justify;
+}
+
+.story-richtext p {
+margin: 1.1em 0;
+          text-indent: 2em;
+}
+
+.story-richtext blockquote p,
+.story-richtext li p {
+text-indent: 0;
+}
+
+.story-fold-block__content p,
+.story-summary-fold__content p {
+text-indent: 0;
+}
+
+.story-richtext .story-br-indent {
+display: inline-block;
+          width: 2em;
+}
+
+.story-richtext p:first-child {
+margin-top: 0;
+}
+
+.story-richtext p:last-child {
+margin-bottom: 0;
+}
+
+.story-richtext p:empty {
+display: none;
+}
+
+.story-richtext strong,
+.story-richtext b {
+font-family: inherit;
+          font-weight: 600;
+          color: var(--c-story-heading, #0f172a);
+          background: linear-gradient(transparent 65%, var(--c-story-bold-highlight, rgba(148,163,184,0.2)) 65%);
+}
+
+.story-richtext em,
+.story-richtext i {
+font-family: var(--story-font, serif);
+          font-style: italic;
+          color: var(--c-story-text-light, #64748b);
+          letter-spacing: 0.03em;
+}
+
+.story-richtext blockquote {
+margin: 1.2em 0;
+          padding: 8px 16px;
+          border-left: 2px solid var(--c-story-accent-light, #cbd5e1);
+          color: var(--c-story-quote, #475569);
+          background: var(--c-story-quote-bg, rgba(248, 250, 252, 0.5));
+          font-family: var(--story-font, serif);
+          font-size: calc(14px*var(--app-text-scale,1));
+          line-height: 1.8;
+          border-radius: 0;
+}
+
+.story-richtext blockquote p {
+margin: 0.3em 0;
+}
+
+.story-richtext hr {
+border: none;
+          height: 1px;
+          background: repeating-linear-gradient(to right, rgba(0,0,0,0.06) 0, rgba(0,0,0,0.06) 4px, transparent 4px, transparent 8px);
+          margin: 1.4em 0;
+}
+
+.story-richtext :is(h1,h2,h3,h4) {
+margin: 1em 0 0.5em;
+          color: var(--c-story-heading, #1e293b);
+          font-family: var(--story-font, serif);
+          font-weight: 600;
+}
+
+.story-richtext h1 {
+font-size: 1.4em;
+}
+
+.story-richtext h2 {
+font-size: 1.2em; text-align: center;
+}
+
+.story-richtext h3 {
+font-size: 1.1em;
+}
+
+.story-richtext ul,
+.story-richtext ol {
+padding-left: 1.5em;
+          margin: 0.8em 0;
+          color: var(--c-story-text-light, #475569);
+}
+
+.story-richtext li {
+margin-bottom: 0.4em;
+}
+
+.story-richtext table {
+width: 100%;
+          border-collapse: separate;
+          border-spacing: 0;
+          font-size: calc(13px*var(--app-text-scale,1));
+          margin: 1em 0;
+          border-radius: 0;
+          overflow: hidden;
+          box-shadow: var(--story-paper-shadow-soft, 0 1px 3px rgba(0,0,0,0.03), 0 4px 10px rgba(0,0,0,0.022), 0 14px 30px rgba(0,0,0,0.016));
+}
+
+.story-richtext th,
+.story-richtext td {
+border-bottom: 1px solid rgba(0,0,0,0.04);
+          padding: 10px 14px;
+          text-align: left;
+}
+
+.story-richtext th {
+background: var(--c-story-table-header-bg, rgba(248, 250, 252, 0.8));
+          font-weight: 500;
+          color: var(--c-story-sub, #64748b);
+}
+
+.story-richtext pre {
+overflow-x: auto;
+          white-space: pre;
+          max-width: 100%;
+          background: var(--c-story-code-bg, #f8fafc);
+          padding: 12px 16px;
+          border-radius: 0;
+          border: none;
+          box-shadow: var(--story-paper-shadow-soft, 0 1px 3px rgba(0,0,0,0.03), 0 4px 10px rgba(0,0,0,0.022), 0 14px 30px rgba(0,0,0,0.016));
+          font-size: calc(13px*var(--app-text-scale,1));
+}
+
+.story-richtext code {
+font-family: "SF Mono", "Menlo", monospace;
+          font-size: 0.9em;
+          background: var(--c-story-code-bg, #f8fafc);
+          padding: 0.2em 0.4em;
+          border-radius: 0;
+          color: var(--c-story-code-color, #0f172a);
+}
+
+.story-richtext img {
+max-width: 100%;
+          height: auto;
+          border-radius: 0;
+          box-shadow: var(--story-paper-shadow, 0 1px 3px rgba(0,0,0,0.05), 0 4px 10px rgba(0,0,0,0.035), 0 14px 30px rgba(0,0,0,0.025));
+          margin: 0.5em 0;
+}
+
+.story-fold-block,
+.story-summary-fold {
+margin: 2.2em 0;
+          border: none;
+          border-radius: 0;
+          background: transparent;
+          overflow: visible;
+          box-shadow: none;
+}
+
+.story-fold-block > summary,
+.story-summary-fold > summary {
+cursor: pointer;
+          list-style: none;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 0;
+          font-size: calc(10px*var(--app-text-scale,1));
+          letter-spacing: 0.24em;
+          text-transform: uppercase;
+          color: var(--c-story-sub, #94a3b8);
+          user-select: none;
+}
+
+.story-fold-block > summary::before,
+.story-fold-block > summary::after,
+.story-summary-fold > summary::before,
+.story-summary-fold > summary::after {
+content: "";
+          flex: 1;
+          border-top: 1px dotted color-mix(in srgb, var(--c-story-sub, #94a3b8) 45%, transparent);
+}
+
+.story-fold-block > summary::-webkit-details-marker,
+.story-summary-fold > summary::-webkit-details-marker {
+display: none;
+}
+
+.story-fold-block[open]::after,
+.story-summary-fold[open]::after {
+content: "";
+          display: block;
+          border-top: 1px dotted color-mix(in srgb, var(--c-story-sub, #94a3b8) 45%, transparent);
+          margin-top: 16px;
+}
+
+.story-fold-block__content,
+.story-summary-fold__content {
+padding: 14px 6px 0;
+          color: var(--c-story-sub, #64748b);
+          line-height: 1.75;
+          font-size: calc(12px*var(--app-text-scale,1));
+}
+
+.story-fold-translate-btn {
+float: right;
+          margin-left: 8px;
+          padding: 1px 8px;
+          border: none;
+          border-radius: 0;
+          background: none;
+          cursor: pointer;
+          font-size: calc(10px*var(--app-text-scale,1));
+          letter-spacing: 0.05em;
+          color: var(--c-story-sub, #94a3b8);
+}
+
+.story-fold-translate-icon {
+display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 3px;
+          line-height: 0;
+}
+
+@keyframes story-fold-spin {
+to { transform: rotate(360deg); }
+}
+
+.story-fold-icon-spin {
+animation: story-fold-spin 0.9s linear infinite;
+}
+
+.story-fold-view-switch {
+float: right;
+          display: inline-flex;
+          gap: 4px;
+}
+
+.story-fold-view-switch .story-fold-translate-btn {
+float: none;
+          margin-left: 0;
+}
+
+.story-fold-translate-btn[data-active] {
+color: var(--c-story-heading, #1e293b);
+          font-weight: 600;
+}
+
+.story-fold-translation {
+margin-bottom: 12px;
+          padding-bottom: 12px;
+          border-bottom: 1px dashed var(--c-story-border, rgba(100, 116, 139, 0.3));
+}
+
+.story-fold-translate-error {
+margin-bottom: 10px;
+          font-size: calc(11px*var(--app-text-scale,1));
+          color: #e5484d;
+}
+
+.story-richtext details summary + * {
+margin-top: 0 !important;
+          padding-top: 0 !important;
+}
+
+.story-richtext details p {
+margin: 0.3em 0;
+}
+
+.story-richtext details p:empty,
+.story-richtext details br:first-child {
+display: none;
+}
+
+.story-richtext details [style] > *:first-child {
+margin-top: 0;
+}
+
+.story-richtext details {
+margin: 0.5em 0;
+}

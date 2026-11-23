@@ -141,7 +141,6 @@ export const CONTENT_SCOPE_TAG_GROUPS: TagGroupProfile[] = [
             profile("xiaohongshu", "mention", "@提及回复", ["xiaohongshu", "mention"]),
         ],
     },
-    { id: "story", label: "剧情", tags: ["story"], minors: [commonMinor("story", ["story"])] },
     { id: "vn", label: "漫卷", tags: ["vn"], minors: [commonMinor("vn", ["vn"])] },
     { id: "calendar", label: "日历", tags: ["calendar"], minors: [commonMinor("calendar", ["calendar"])] },
     { id: "adventure", label: "冒险", tags: ["adventure"], minors: [commonMinor("adventure", ["adventure"])] },

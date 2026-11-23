@@ -2336,7 +2336,7 @@ export function applyDisplayRegex(text: string, regexGroups: RegexConfig[], plac
 
 /**
  * Apply ALL output regex rules (both normal + markdownOnly).
- * Used by story mode which always re-renders from raw content and needs every output rule to fire.
+ * For callers that re-render from raw content and need every output rule to fire.
  * Only skips promptOnly and disabled rules.
  */
 export function applyAllOutputRegex(text: string, regexGroups: RegexConfig[], ctx?: RegexContext): string {
@@ -2364,7 +2364,7 @@ export function applyReasoningRegex(text: string, regexGroups: RegexConfig[], ct
 
 /**
  * Apply ALL placement=6 (Reasoning) regex rules, bypassing markdownOnly/promptOnly filters.
- * Used by story mode which re-renders from raw and needs every reasoning rule to fire.
+ * For callers that re-render from raw and need every reasoning rule to fire.
  */
 export function applyAllReasoningRegex(text: string, regexGroups: RegexConfig[], ctx?: RegexContext): string {
     let result = text;

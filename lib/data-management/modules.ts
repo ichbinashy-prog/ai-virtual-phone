@@ -324,11 +324,10 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
   {
     id: "creative",
     label: "创作与玩法",
-    description: "故事、漫卷、地图、住宅、黑市、查手机快照与世界构建素材",
+    description: "漫卷、地图、住宅、黑市、查手机快照与世界构建素材",
     variant: "success",
     large: true,
     sources: [
-      { type: "indexeddb", dbName: "AiPhoneStoryDB", label: "故事" },
       { type: "indexeddb", dbName: "AiPhoneVnDB", label: "漫卷" },
       { type: "indexeddb", dbName: "AiPhoneMapDB", label: "地图冒险" },
       { type: "indexeddb", dbName: "AiPhoneDwellingDB", label: "住宅" },

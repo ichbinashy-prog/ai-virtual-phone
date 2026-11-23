@@ -48,9 +48,9 @@ export type MascotToolPackage = {
 // ── 工具参数 Schema 定义 ────────────────────────────────
 
 // ── CSS 工具 ──
-const CSS_LOCATION_ENUM = ["chat_app", "chat_session", "mascot_chat", "story", "music", "calendar"];
+const CSS_LOCATION_ENUM = ["chat_app", "chat_session", "mascot_chat", "music", "calendar"];
 
-const SESSION_NAME_DESC = "（仅 location=chat_session 或 story 时使用）会话名：聊天室填角色名/备注名/群名；剧情会话填角色名/标题。不传则用当前页面正在打开的会话；当前页面没打开会话时，工具会返回可选会话列表让你确认。mascot_chat 不需要传。";
+const SESSION_NAME_DESC = "（仅 location=chat_session 时使用）会话名：聊天室填角色名/备注名/群名。不传则用当前页面正在打开的会话；当前页面没打开会话时，工具会返回可选会话列表让你确认。mascot_chat 不需要传。";
 
 const READ_CSS_SCHEMA = {
     type: "object",
@@ -534,10 +534,10 @@ const REGEX_RULE_OBJ = {
         replaceString: { type: "string", description: "替换字符串（支持 $0/$1 等捕获组）" },
         tags: {
             type: "array",
-            items: { type: "string", enum: ["chat", "text", "group_chat", "story", "offline"] },
-            description: "必填适用范围，四选一：聊天=[\"chat\",\"text\"]；群聊=[\"group_chat\",\"text\"]；剧情/故事模式=[\"story\"]；线下=[\"offline\"]。不要留空。",
+            items: { type: "string", enum: ["chat", "text", "group_chat", "offline"] },
+            description: "必填适用范围，四选一：聊天=[\"chat\",\"text\"]；群聊=[\"group_chat\",\"text\"]；线下=[\"offline\"]。不要留空。",
         },
-        placement: { type: "array", items: { type: "number" }, description: "[1]=输入,[2]=输出(聊天/群聊/线下的状态栏·内心·状态值都在这),[5]=世界书,[6]=思维链/推理(仅剧情·漫卷模式获取,聊天等用不到)" },
+        placement: { type: "array", items: { type: "number" }, description: "[1]=输入,[2]=输出(聊天/群聊/线下的状态栏·内心·状态值都在这),[5]=世界书,[6]=思维链/推理(仅漫卷模式获取,聊天等用不到)" },
         disabled: { type: "boolean" },
         markdownOnly: { type: "boolean", description: "仅显示层应用，不影响存储" },
         promptOnly: { type: "boolean", description: "仅 prompt 应用，不影响显示" },
@@ -656,7 +656,7 @@ const REMOVE_DIY_WIDGET_SCHEMA = {
 const NAVIGATE_SCHEMA = {
     type: "object",
     properties: {
-        page: { type: "string", enum: ["chat", "characters", "story", "vnmode", "moments", "calendar", "music", "resources", "settings"], description: "页面名" },
+        page: { type: "string", enum: ["chat", "characters", "vnmode", "moments", "calendar", "music", "resources", "settings"], description: "页面名" },
         subpage: { type: "string", enum: ["presets", "worldbook", "regex", "api", "voice", "binding", "data", "identity"], description: "子页面（仅 settings 下有效）" },
     },
     required: ["page"],
@@ -719,9 +719,9 @@ const STATUS_BAR_PROMPT = `线上聊天状态栏 = 让 AI 每轮在 [状态栏].
 
 ===== 适用范围（务必先确认）=====
 · 只适用于**线上聊天**：单聊 + 群聊，都支持。
-· **不适用**：线下模式、剧情/漫卷、语音视频通话、朋友圈、查手机、小红书等。
+· **不适用**：线下模式、漫卷、语音视频通话、朋友圈、查手机、小红书等。
   这些场景要做状态栏，只能用老办法（让 AI 输出 [状态栏]...[/状态栏]，再配 placement=[2] 的正则渲染）。
-· 用户说"聊天状态栏"通常就是指这个；说"剧情里的状态栏"要走正则那条路，别用本套件。
+· 用户说"聊天状态栏"通常就是指这个；漫卷里的状态栏要走正则那条路，别用本套件。
 
 ===== 工作流（3 个工具）=====
 1. 读取线上状态栏 —— 看该会话现在是什么模式、有没有已存在的契约/渲染。**改之前必读**，
@@ -1016,7 +1016,7 @@ export const MASCOT_TOOL_PACKAGES: MascotToolPackage[] = [
     {
         id: "status_bar_pack",
         label: "线上聊天状态栏套件",
-        description: "为**线上聊天**（单聊 + 群聊）配置自定义状态栏：写一份输出契约（AI 每轮吐什么数据）+ 一段输出渲染（怎么把数据画成卡片），直接写入指定会话并启用，用户可在聊天信息页继续手改。不适用于线下模式、剧情、通话、朋友圈——那些场景只能用 [状态栏] + 正则的老办法。",
+        description: "为**线上聊天**（单聊 + 群聊）配置自定义状态栏：写一份输出契约（AI 每轮吐什么数据）+ 一段输出渲染（怎么把数据画成卡片），直接写入指定会话并启用，用户可在聊天信息页继续手改。不适用于线下模式、通话、朋友圈——那些场景只能用 [状态栏] + 正则的老办法。",
         subTools: [
             { name: "读取线上状态栏", description: "读取某会话当前的状态栏模式、契约、渲染与示例数据。改之前必读。不传会话名时用当前打开的会话。", parameterSchema: READ_STATUS_BAR_SCHEMA },
             { name: "写线上状态栏", description: "把契约 + 渲染 + 示例数据写入指定会话并启用（自动置为自定义模式）。契约必须含成对的 [状态栏]/[/状态栏] 且不能用 {{char}}，否则工具会拒绝。", parameterSchema: WRITE_STATUS_BAR_SCHEMA },
@@ -1079,7 +1079,7 @@ export function buildMascotToolsListPrompt(): string {
     // 导航工具不在套件里，schema 直接在这里展开（只一个工具，省得用 [获取指令] 再加载）
     lines.push("【独立工具】导航 — 跳转到指定页面，可直接调用。");
     lines.push("  参数：");
-    lines.push("    · page (必填) — 页面名。可选值：chat / characters / story / vnmode / moments / calendar / music / resources / settings");
+    lines.push("    · page (必填) — 页面名。可选值：chat / characters / vnmode / moments / calendar / music / resources / settings");
     lines.push("    · subpage (可选) — 子页面（仅 page=settings 时有效）。可选值：presets / worldbook / regex / api / voice / binding / data / identity");
     lines.push("  调用：[执行动作:导航({\"page\":\"chat\"})] 或 [执行动作:导航({\"page\":\"settings\",\"subpage\":\"presets\"})]");
     lines.push("");
@@ -1527,11 +1527,10 @@ async function handleUploadCssAsset(args: Record<string, unknown>): Promise<Tool
 
 // ── CSS Handlers ────────────────────────────────
 
-const CSS_LOCATION_LABELS: Record<string, { label: string; storageKey?: string; needsSession?: "chat" | "story" }> = {
+const CSS_LOCATION_LABELS: Record<string, { label: string; storageKey?: string; needsSession?: "chat" }> = {
     chat_app: { label: "聊天应用 CSS", storageKey: "chat-app-custom-css" },
     chat_session: { label: "单独聊天室 CSS", needsSession: "chat" },
     mascot_chat: { label: "AI助手聊天室 CSS" },
-    story: { label: "剧情模式 CSS", needsSession: "story" },
     music: { label: "音乐 CSS", storageKey: "music-custom-css" },
     calendar: { label: "日历 CSS", storageKey: "calendar-custom-css" },
 };
@@ -1595,38 +1594,6 @@ async function resolveChatSession(sessionName: string | undefined, ctx: MascotTo
     return { error: "请用 sessionName 指定要操作哪个聊天会话", choices };
 }
 
-async function resolveStorySession(sessionName: string | undefined, ctx: MascotToolContext): Promise<
-    | { sessionId: string; displayName: string }
-    | { error: string; choices?: string[] }
-> {
-    const { loadStorySessions } = await import("./story-storage");
-    const { loadCharacters } = await import("./character-storage");
-    const sessions = loadStorySessions();
-    if (sessions.length === 0) return { error: "还没有任何剧情会话" };
-    const chars = loadCharacters();
-    const charNameById = new Map(chars.map((c) => [c.id, c.name || ""]));
-
-    const buildDisplayName = (s: typeof sessions[number]): string => {
-        return s.title || charNameById.get((s as Record<string, unknown>).characterId as string || "") || s.id;
-    };
-
-    if (sessionName) {
-        const lowered = sessionName.toLowerCase();
-        const matched = sessions.find((s) => buildDisplayName(s).toLowerCase().includes(lowered));
-        if (matched) return { sessionId: matched.id, displayName: buildDisplayName(matched) };
-        const choices = sessions.map((s) => buildDisplayName(s));
-        return { error: `找不到匹配「${sessionName}」的剧情会话`, choices };
-    }
-
-    const ctxSessionId = ctx.pageContext.fields.storySessionId || ctx.pageContext.fields.sessionId;
-    if (ctxSessionId) {
-        const session = sessions.find((s) => s.id === ctxSessionId);
-        if (session) return { sessionId: session.id, displayName: buildDisplayName(session) };
-    }
-    const choices = sessions.map((s) => buildDisplayName(s));
-    return { error: "请用 sessionName 指定要操作哪个剧情会话", choices };
-}
-
 async function readCssAt(location: string, ctx: MascotToolContext, sessionName?: string): Promise<{ css: string; sessionId?: string; displayName?: string; note?: string; choices?: string[] }> {
     const { kvGet } = await import("./kv-db");
     if (location === "chat_app") return { css: kvGet("chat-app-custom-css") || "" };
@@ -1646,15 +1613,6 @@ async function readCssAt(location: string, ctx: MascotToolContext, sessionName?:
             return { css: (session as Record<string, unknown>)?.customCSS as string || "", sessionId: resolved.sessionId, displayName: resolved.displayName };
         } catch { return { css: "", sessionId: resolved.sessionId, displayName: resolved.displayName }; }
     }
-    if (location === "story") {
-        const resolved = await resolveStorySession(sessionName, ctx);
-        if ("error" in resolved) return { css: "", note: resolved.error, choices: resolved.choices };
-        try {
-            const { loadStorySessions } = await import("./story-storage");
-            const session = loadStorySessions().find((s) => s.id === resolved.sessionId);
-            return { css: (session as Record<string, unknown>)?.customCSS as string || "", sessionId: resolved.sessionId, displayName: resolved.displayName };
-        } catch { return { css: "", sessionId: resolved.sessionId, displayName: resolved.displayName }; }
-    }
     throw new Error(`未知 CSS 位置：${location}`);
 }
 
@@ -1664,15 +1622,11 @@ async function handleReadCss(args: Record<string, unknown>, ctx: MascotToolConte
     if (!location) return await handleListCssLocations();
     if (!CSS_LOCATION_LABELS[location]) return { name: "读取CSS", success: false, error: `未知位置：${location}` };
 
-    // 对 chat_session / story：sessionName 未传 + 当前页面也没打开对应会话 → 改为"发现模式"，返回会话列表（成功状态）
-    if ((location === "chat_session" || location === "story") && !sessionName) {
-        const ctxSessionId = location === "chat_session"
-            ? ctx.pageContext.fields.sessionId
-            : (ctx.pageContext.fields.storySessionId || ctx.pageContext.fields.sessionId);
+    // 对 chat_session：sessionName 未传 + 当前页面也没打开对应会话 → 改为"发现模式"，返回会话列表（成功状态）
+    if (location === "chat_session" && !sessionName) {
+        const ctxSessionId = ctx.pageContext.fields.sessionId;
         if (!ctxSessionId) {
-            const resolved = location === "chat_session"
-                ? await resolveChatSession(undefined, ctx)
-                : await resolveStorySession(undefined, ctx);
+            const resolved = await resolveChatSession(undefined, ctx);
             if ("error" in resolved && resolved.choices) {
                 const parts = [
                     `位置：${location}（${CSS_LOCATION_LABELS[location].label}）`,
@@ -1704,7 +1658,6 @@ async function handleReadCss(args: Record<string, unknown>, ctx: MascotToolConte
         chat_app: cssExamples.CHAT_APP_CSS_EXAMPLE,
         chat_session: cssExamples.CHAT_SESSION_CSS_EXAMPLE,
         mascot_chat: cssExamples.CHAT_SESSION_CSS_EXAMPLE,
-        story: cssExamples.STORY_CSS_EXAMPLE,
         music: cssExamples.MUSIC_CSS_EXAMPLE,
         calendar: cssExamples.CALENDAR_CSS_EXAMPLE,
     };
@@ -1756,23 +1709,12 @@ async function writeCssAt(location: string, css: string, ctx: MascotToolContext,
         if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("chat-session-css-updated", { detail: { sessionId: resolved.sessionId, css: trimmed } }));
         return { displayName: resolved.displayName };
     }
-    if (location === "story") {
-        const resolved = await resolveStorySession(sessionName, ctx);
-        if ("error" in resolved) {
-            const err = new Error(`${resolved.error}${resolved.choices ? `。可选会话：${resolved.choices.map((c) => `「${c}」`).join("、")}` : ""}`);
-            throw err;
-        }
-        const { updateStorySession } = await import("./story-storage");
-        updateStorySession(resolved.sessionId, { customCSS: trimmed });
-        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("story-session-css-updated", { detail: { sessionId: resolved.sessionId, css: trimmed } }));
-        return { displayName: resolved.displayName };
-    }
     throw new Error(`未知 CSS 位置：${location}`);
 }
 
 
 // ── 线上聊天状态栏 handlers ───────────────────────────
-// 只覆盖「线上聊天」（单聊 + 群聊）。线下模式、剧情、通话、朋友圈都不走这套机制，
+// 只覆盖「线上聊天」（单聊 + 群聊）。线下模式、通话、朋友圈都不走这套机制，
 // 那些场景仍然只能用 [状态栏] + 正则的老办法。
 
 async function statusBarSession(
@@ -2514,7 +2456,6 @@ function normalizeMascotRegexRuleTags(tags: unknown): string[] {
     const has = (value: string) => values.includes(value);
 
     if (has("group_chat") || has("群聊")) return ["group_chat", "text"];
-    if (has("story") || has("剧情") || has("故事") || has("故事模式")) return ["story"];
     if (has("offline") || has("线下")) return ["offline"];
     return ["chat", "text"];
 }

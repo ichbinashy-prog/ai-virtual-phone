@@ -11,7 +11,6 @@ import { resolveUserIdentity } from "./settings-storage";
 import { loadMemoryConfig } from "./memory-storage";
 import type { MemoryConfig } from "./memory-types";
 import { estimateTokens } from "./token-counter";
-import { loadStoryProjectionEntries } from "./story-storage";
 import { buildTwoLevelMomentThreads } from "./moments-comment-threading";
 import { loadVnProjectionEntries } from "./vn-storage";
 import { loadMapProjectionEntries, loadMapSharedProjectionEntries } from "./map-storage";
@@ -511,27 +510,6 @@ export function loadNativeTimeline(
         });
     }
 
-    // ── Story projections ──
-    const storyEntries = loadStoryProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-        userName,
-        charName,
-    });
-    for (const storyEntry of storyEntries) {
-        entries.push({
-            id: storyEntry.id,
-            sourceApp: "story",
-            sourceDetail: "story",
-            timestamp: storyEntry.timestamp,
-            content: formatStoredPromptEventContent(storyEntry.content, {
-                label: "事件",
-                timestamp: storyEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
     // ── Offline chat projections ──
     const offlineEntries = loadChatOfflineProjectionEntries(characterId, {
         afterTimestamp: options?.afterTimestamp,
@@ -771,13 +749,12 @@ export function loadNativeTimeline(
 }
 
 // Fixed order — lower = further from LLM output (appears higher in prompt)
-const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, xiaohongshu: 1.5, checkphone: 1.7, story: 2, vn: 2, theater: 2.2, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
+const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, xiaohongshu: 1.5, checkphone: 1.7, vn: 2, theater: 2.2, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
 // Map appId → XML tag name for the "current feature" wrapper
 const FEATURE_TAG: Record<string, string> = {
     chat: "recent_chat",
     group_chat: "recent_group_chat",
     moments: "recent_moments",
-    story: "recent_events",
     vn: "recent_events",
     adventure: "recent_game",
     game: "recent_game",
@@ -933,7 +910,7 @@ export function prepareShortTermContext(
     const currentTag = getFeatureTag(appId);
     const history = options?.history ?? [];
     const characterName = loadCharacters().find(c => c.id === characterId)?.name ?? "角色";
-    const wrapsCurrentHistory = appId === "chat" || appId === "group_chat" || appId === "story" || appId === "vn" || appId === "adventure";
+    const wrapsCurrentHistory = appId === "chat" || appId === "group_chat" || appId === "vn" || appId === "adventure";
     const skipDirectChatEntries = appId === "chat" && !options?.includeDirectChatEntries;
 
     // ── Collect non-history entries per block ──
@@ -943,17 +920,6 @@ export function prepareShortTermContext(
     const momentsEntries = timeline.filter(e => e.sourceApp === "moments");
     if (momentsEntries.length > 0) {
         raw.push({ tag: "recent_moments", order: FEATURE_ORDER.moments, entries: momentsEntries });
-    }
-
-    if (appId !== "story") {
-        const storyEntries = timeline.filter(e =>
-            e.sourceApp === "story"
-            && e.sourceDetail !== "black_market_theater"
-            && !isChatOfflineEntry(e)
-        );
-        if (storyEntries.length > 0) {
-            raw.push({ tag: "recent_events", order: FEATURE_ORDER.story, entries: storyEntries });
-        }
     }
 
     const theaterEntries = timeline.filter(e => e.sourceApp === "story" && e.sourceDetail === "black_market_theater");
@@ -1203,15 +1169,6 @@ export function prepareGroupShortTermContext(
     const momentsEntries = timeline.filter(e => e.sourceApp === "moments");
     if (momentsEntries.length > 0) {
         raw.push({ tag: "recent_moments", order: FEATURE_ORDER.moments, entries: momentsEntries });
-    }
-
-    const storyEntries = timeline.filter(e =>
-        e.sourceApp === "story"
-        && e.sourceDetail !== "black_market_theater"
-        && !isChatOfflineEntry(e)
-    );
-    if (storyEntries.length > 0) {
-        raw.push({ tag: "recent_events", order: FEATURE_ORDER.story, entries: storyEntries });
     }
 
     const theaterEntries = timeline.filter(e => e.sourceApp === "story" && e.sourceDetail === "black_market_theater");
