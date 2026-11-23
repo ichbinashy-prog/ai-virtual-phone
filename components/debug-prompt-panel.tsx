@@ -47,7 +47,6 @@ import { previewXiaohongshuPromptPayload } from "@/lib/xiaohongshu-engine";
 import { loadCoCreateSession } from "@/lib/cocreate-storage";
 import { previewCoCreatePromptPayload } from "@/lib/cocreate-engine";
 import { previewShoppingPromptPayload } from "@/lib/shopping-engine";
-import { previewInterviewMagazinePromptPayload } from "@/lib/interview-magazine-engine";
 import { hydrateMapStorage, loadMapWorlds, getLatestSave } from "@/lib/map-storage";
 import { previewAdventureCompanionPromptPayload } from "@/lib/map-rpg-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
@@ -170,8 +169,6 @@ export function DebugPromptPanel() {
     const [coCreateMode, setCoCreateMode] = useState<CoCreateMode>("write");
     const [shoppingMode, setShoppingMode] = useState<"catalog" | "search">("catalog");
     const [shoppingQuery, setShoppingQuery] = useState("礼物");
-    const [interviewMode, setInterviewMode] = useState<"opening" | "host" | "answer" | "article">("opening");
-    const [interviewTheme, setInterviewTheme] = useState("一次关于在场的采访");
     const [adventureWorldId, setAdventureWorldId] = useState<string>("");
     const [adventureStorageVersion, setAdventureStorageVersion] = useState(0);
     const [adventureInstructionMode, setAdventureInstructionMode] = useState<"turn" | "exit">("turn");
@@ -566,13 +563,6 @@ export function DebugPromptPanel() {
                 result = await previewCoCreatePromptPayload(session, coCreateMode);
             } else if (extraAppId === "shopping") {
                 result = await previewShoppingPromptPayload(shoppingMode, { query: shoppingQuery });
-            } else if (extraAppId === "interview") {
-                result = await previewInterviewMagazinePromptPayload({
-                    theme: interviewTheme,
-                    characterIds: [extraCharacterId],
-                    mode: interviewMode,
-                    transcript: [],
-                });
             } else {
                 if (!selectedAdventureSave) throw new Error("请先选择一个有存档的冒险世界");
                 const agent = selectedAdventureSave.agents.find(item => item.characterId === extraCharacterId);
@@ -951,9 +941,6 @@ export function DebugPromptPanel() {
         if (extraAppId === "cocreate") {
             return "实际上下文以共创当前会话和刚发送内容注入，此处仅基于已保存会话模拟";
         }
-        if (extraAppId === "interview") {
-            return "实际上下文以在场采访流程和已有转录注入，此处仅用空转录模拟";
-        }
         if (extraAppId === "adventure") {
             return "实际上下文以冒险当前事件、队伍状态和本轮行为注入，此处仅基于最近存档模拟";
         }
@@ -1030,17 +1017,6 @@ export function DebugPromptPanel() {
                     {shoppingMode === "search" && (
                         <input value={shoppingQuery} onChange={e => setShoppingQuery(e.target.value)} className="pv-select" placeholder="搜索词" />
                     )}
-                </>
-            )}
-            {extraAppId === "interview" && (
-                <>
-                    <select value={interviewMode} onChange={e => setInterviewMode(e.target.value as "opening" | "host" | "answer" | "article")} className="pv-select">
-                        <option value="opening">开场提问</option>
-                        <option value="host">主持人追问</option>
-                        <option value="answer">嘉宾回答</option>
-                        <option value="article">专栏成稿</option>
-                    </select>
-                    <input value={interviewTheme} onChange={e => setInterviewTheme(e.target.value)} className="pv-select" placeholder="在场主题" />
                 </>
             )}
             {extraAppId === "adventure" && (

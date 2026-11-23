@@ -38,7 +38,6 @@ import { CheckPhoneApp } from "@/components/checkphone/checkphone-app";
 import { ShoppingApp } from "@/components/shopping/shopping-app";
 import { GameHubApp } from "@/components/game/game-hub-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
-import InterviewMagazineApp from "@/components/interview/interview-magazine-app";
 import { CoCreateApp } from "@/components/cocreate/cocreate-app";
 import { AppMarketApp } from "@/components/app-market/app-market-app";
 import { CustomAppRunner } from "@/components/app-market/custom-app-runner";
@@ -409,7 +408,6 @@ function getInstalledCustomIconIds(): Set<string> {
 
 function migrateLegacyDesktopIconId(id: string, customIconIds = getInstalledCustomIconIds()): DesktopIconId | null {
   if (id === "weibo") return "game";
-  if (id === "fortune") return "interview_magazine";
   if (id === "forum") return "cocreate";
   if (isCustomAppIconId(id) && customIconIds.has(id)) return id;
   return id in ICONS ? id as IconId : null;
@@ -4118,10 +4116,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
           launchContext={appMarketLaunchContext}
         />
       );
-    }
-
-    if (activeApp === "interview_magazine") {
-      return <InterviewMagazineApp onClose={() => setActiveApp(null)} />;
     }
 
     if (activeApp === "cocreate") {

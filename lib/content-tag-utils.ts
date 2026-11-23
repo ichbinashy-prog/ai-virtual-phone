@@ -36,7 +36,6 @@ const EXTRA_TAG_LABELS: Record<string, string> = {
     notes: "笔记",
     notewall: "便签墙",
     notewall_reply: "便签墙回复",
-    interview_magazine: "访谈",
     cocreate: "共创",
     action: "动作",
     tool: "工具",
@@ -180,16 +179,6 @@ export const CONTENT_SCOPE_TAG_GROUPS: TagGroupProfile[] = [
         ],
     },
     {
-        id: "interview_magazine",
-        label: "访谈",
-        tags: ["interview_magazine"],
-        minors: [
-            commonMinor("interview_magazine", ["interview_magazine"]),
-            profile("interview_magazine", "answer", "角色回答", ["interview_magazine", "answer"]),
-            profile("interview_magazine", "article", "成刊", ["interview_magazine", "article"]),
-        ],
-    },
-    {
         id: "cocreate",
         label: "共创",
         tags: ["cocreate"],
@@ -224,7 +213,6 @@ const LEGACY_TAG_MIGRATIONS = new Map<string, string[]>([
     [JSON.stringify(["xiaohongshu", "mention_reply"]), ["xiaohongshu", "mention"]],
     [JSON.stringify(["dwelling", "layout_full"]), ["dwelling", "full"]],
     [JSON.stringify(["dwelling", "layout_items"]), ["dwelling", "items"]],
-    [JSON.stringify(["interview_magazine", "character_answer"]), ["interview_magazine", "answer"]],
 ]);
 
 export function normalizePromptScopeTags(tags: unknown): string[] | undefined {
