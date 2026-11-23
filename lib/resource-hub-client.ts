@@ -326,7 +326,6 @@ export function checkImportFileForDestination(destination: ImportDestination, pa
         case "preset":
         case "regex":
         case "worldbook":
-        case "game":
         case "theater":
         case "status_bar":
             return isJson ? null : "该目的地需要 JSON 文件";
@@ -574,58 +573,12 @@ export async function importResourceHubFile(
                 ? `应用「${installed.name}」已更新（原有数据保留）${registerWarning}`
                 : `应用「${installed.name}」已安装，桌面可找到图标（集市来的作品仅供本机使用，不能再发布）${registerWarning}`;
         }
-        case "game": {
-            const payload = JSON.parse(await fetchResourceHubText(source, path)) as { type?: string; title?: string; draft?: unknown };
-            if (payload?.type !== "ai-phone-game-draft" || !payload.draft || typeof payload.draft !== "object") {
-                throw new Error("不是有效的游戏草稿文件（需要游戏草稿箱「导出文件」生成）");
-            }
-            // 别人的作品直接进「我的柜子」当成品玩，不进草稿箱——草稿是可编辑
-            // 可发布的，落草稿等于开了二次编辑与转发布的口子。
-            // 字段逐个安全取值：文件是外来的，任何字段都可能不是字符串
-            const gameDraft = payload.draft as Record<string, unknown>;
-            const gstr = (key: string): string => (typeof gameDraft[key] === "string" ? (gameDraft[key] as string).trim() : "");
-            const { parseGameRoleSlots, upsertLocalTestGame } = await import("./game-storage");
-            const { GAME_EMPTY_PICKER_HTML } = await import("./game-creator-guide");
-            const title = (typeof payload.title === "string" && payload.title.trim()) || gstr("title") || displayName;
-            const roleSlots = parseGameRoleSlots(gstr("roleSlotsText"));
-            const now = new Date().toISOString();
-            // 稳定 key 来自集市路径：作者更新资源后重复导入，原地更新同一件
-            const hubSlug = `hub_${path.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(-80)}`;
-            const gameResult = upsertLocalTestGame(hubSlug, {
-                id: hubSlug,
-                title,
-                codeName: gstr("codeName"),
-                subtitle: gstr("subtitle"),
-                synopsis: gstr("synopsis"),
-                playNote: gstr("playNote"),
-                coverImage: gstr("coverImage"),
-                tags: gstr("tagsText").split(/[\s,，、]+/).filter(Boolean).slice(0, 8),
-                authorId: "resource_hub",
-                authorName: gstr("authorName") || options?.authorName?.trim() || "集市投稿人",
-                authorAvatar: "",
-                source: "local",
-                version: 1,
-                roleSlots,
-                pickerHtml: roleSlots.length > 0 ? gstr("pickerHtml") : GAME_EMPTY_PICKER_HTML,
-                gameHtml: gstr("gameHtml"),
-                allowExternalControl: gameDraft.allowExternalControl === true,
-                purchaseCount: 0,
-                rating: 0,
-                likeCount: 0,
-                favoriteCount: 0,
-                commentCount: 0,
-                createdAt: now,
-                updatedAt: now,
-            });
-            if (!gameResult.ok) throw new Error(gameResult.error || "游戏包无效");
-            return `游戏「${title}」已进我的柜子，直接可玩（集市来的作品不能编辑，也不能发布到大厅）`;
-        }
         case "theater": {
             const payload = JSON.parse(await fetchResourceHubText(source, path)) as { type?: string; title?: string; draft?: unknown };
             if (payload?.type !== "ai-phone-theater-draft" || !payload.draft || typeof payload.draft !== "object") {
                 throw new Error("不是有效的剧场草稿文件（需要剧场草稿箱「导出文件」生成）");
             }
-            // 别人的作品直接进「本地暗柜」当成品演，不进草稿箱——理由同游戏：
+            // 别人的作品直接进「本地暗柜」当成品演，不进草稿箱——草稿可编辑
             // 草稿可编辑可上架，落草稿等于开了二次编辑与转发布的口子。
             const theaterDraft = payload.draft as Record<string, unknown>;
             const str = (key: string): string => (typeof theaterDraft[key] === "string" ? (theaterDraft[key] as string).trim() : "");

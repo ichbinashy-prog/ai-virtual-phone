@@ -175,72 +175,24 @@
 }
 
 @font-face {
-  font-family: "Game Hall Fredoka";
-  src: url("/fonts/game-hall/fredoka-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Game Hall Fredoka";
-  src: url("/fonts/game-hall/fredoka-500.woff2") format("woff2");
+  font-family: "Zen Maru Gothic";
+  src: url("/fonts/zen-maru-gothic/zen-maru-gothic-500.woff2") format("woff2");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Game Hall Fredoka";
-  src: url("/fonts/game-hall/fredoka-600.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Game Hall Fredoka";
-  src: url("/fonts/game-hall/fredoka-700.woff2") format("woff2");
+  font-family: "Zen Maru Gothic";
+  src: url("/fonts/zen-maru-gothic/zen-maru-gothic-700.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Game Hall Caveat";
-  src: url("/fonts/game-hall/caveat-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Game Hall Caveat";
-  src: url("/fonts/game-hall/caveat-700.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Game Hall Zen Maru Gothic";
-  src: url("/fonts/game-hall/zen-maru-gothic-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Game Hall Zen Maru Gothic";
-  src: url("/fonts/game-hall/zen-maru-gothic-700.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Game Hall Zen Maru Gothic";
-  src: url("/fonts/game-hall/zen-maru-gothic-900.woff2") format("woff2");
+  font-family: "Zen Maru Gothic";
+  src: url("/fonts/zen-maru-gothic/zen-maru-gothic-900.woff2") format("woff2");
   font-weight: 900;
   font-style: normal;
   font-display: swap;

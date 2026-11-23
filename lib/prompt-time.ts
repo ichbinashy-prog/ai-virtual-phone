@@ -9,7 +9,6 @@ const PROMPT_EVENT_LABEL_PATTERN = [
   "朋友圈",
   "事件",
   "跑团游戏",
-  "小游戏",
   "便签墙",
   "访谈",
   "共创",

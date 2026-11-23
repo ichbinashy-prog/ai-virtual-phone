@@ -3334,8 +3334,8 @@
   text-align: center;
   overflow: hidden;
   cursor: pointer;
-  /* 日系圆体（复用游戏大厅字体资产），中文缺字时回退全局字体 */
-  font-family: "Game Hall Zen Maru Gothic", var(--app-font-family);
+  /* 日系圆体，中文缺字时回退全局字体 */
+  font-family: "Zen Maru Gothic", var(--app-font-family);
 }
 
 .wg-pc-name {

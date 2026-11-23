@@ -347,8 +347,6 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "wb-settings",
           "wb-tripo-api-key",
           "checkphone-settings",
-          "ai_phone_game_state_v1",
-          "ai_phone_game_hall_drafts_v1",
           "ai_phone_black_market_state_v1",
           "ai_phone_black_market_user_id_v1",
           "ai_phone_black_market_scene_sessions_v1",

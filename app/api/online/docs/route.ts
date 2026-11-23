@@ -6,7 +6,7 @@ import { encodeSupabaseFilter, formatSupabaseRestError, getSupabaseServerConfig,
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
 
 // 异步共享文档：漂流瓶、排行榜、留言板、串门数据……
-// 按 namespace（APP/游戏）+ collection（APP 自定义）隔离，全部走 service key。
+// 按 namespace（APP）+ collection（APP 自定义）隔离，全部走 service key。
 
 type DocRow = {
   id: string;
@@ -29,7 +29,7 @@ const MAX_LIST_LIMIT = 50;
 
 function normalizeNamespace(value: unknown): string {
   const raw = String(value ?? "").trim();
-  if (!/^(custom_app|game):[\w.-]{1,120}$/.test(raw)) return "";
+  if (!/^custom_app:[\w.-]{1,120}$/.test(raw)) return "";
   return raw;
 }
 

@@ -5,7 +5,6 @@ export type IconId =
   | "diary"
   | "music"
   | "reading"
-  | "game"
   | "dwelling"
   | "shopping"
   | "calendar"
@@ -46,10 +45,7 @@ export type IconMeta = {
 
 export const PAGE_1_DEFAULT: IconId[] = ["chat", "diary", "music", "calendar", "shopping", "reading"];
 
-export const PAGE_2_DEFAULT: IconId[] = [
-  "game",
-  "dwelling"
-];
+export const PAGE_2_DEFAULT: IconId[] = ["dwelling"];
 
 // 第三页默认图标：右半边 2×2 排布（左半边留给日历组件），位置见 createDefaultDesktopIconLayout
 export const PAGE_3_DEFAULT: IconId[] = ["qa", "realitybridge", "mixology", "resource_hub"];
@@ -61,7 +57,6 @@ export const ICONS: Record<IconId, IconMeta> = {
   diary: { id: "diary", label: "手记", tone: "var(--c-icon-violet)", placeholder: false },
   music: { id: "music", label: "\u97F3\u4E50", tone: "var(--c-icon-coral)", placeholder: false },
   reading: { id: "reading", label: "\u9605\u8BFB", tone: "var(--c-icon-amber)", placeholder: false },
-  game: { id: "game", label: "游戏", tone: "var(--c-icon-blue)", placeholder: false },
   dwelling: {
     id: "dwelling",
     label: "栖所",

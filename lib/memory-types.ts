@@ -35,7 +35,6 @@ export type MemoryConfig = {
         moments?: boolean;
         diary?: boolean;
         cocreate?: boolean;
-        game?: boolean;
         story?: boolean;
         vn?: boolean;
         adventure?: boolean;
@@ -119,7 +118,6 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
         moments: true,
         diary: true,
         cocreate: true,
-        game: true,
         story: true,
         vn: true,
         adventure: true,

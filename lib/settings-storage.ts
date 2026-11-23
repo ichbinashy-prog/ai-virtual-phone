@@ -852,11 +852,6 @@ function normalizeBindingConfig(config: BindingConfig): { config: BindingConfig;
     let changed = false;
     const characterBindings = config.characterBindings.map(binding => {
         const appOverrides = { ...binding.appOverrides } as Record<string, BindingSlot | undefined>;
-        if (appOverrides.weibo) {
-            if (!appOverrides.game) appOverrides.game = appOverrides.weibo;
-            delete appOverrides.weibo;
-            changed = true;
-        }
         if (appOverrides.forum) {
             if (!appOverrides.cocreate) appOverrides.cocreate = appOverrides.forum;
             delete appOverrides.forum;

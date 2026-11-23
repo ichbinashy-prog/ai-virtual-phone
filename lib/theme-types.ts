@@ -218,8 +218,7 @@ function normalizeIconSkins(raw: unknown): Partial<Record<DesktopIconId, string>
   const result: Partial<Record<DesktopIconId, string>> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (typeof value !== "string" || !value.trim()) continue;
-    const iconId = key === "weibo" ? "game" : key;
-    if (key === "weibo" && iconId in result) continue;
+    const iconId = key;
     result[iconId as DesktopIconId] = value;
   }
   return result;

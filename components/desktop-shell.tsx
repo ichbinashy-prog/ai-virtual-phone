@@ -33,7 +33,6 @@ import { MascotPreviewHost } from "@/components/mascot/mascot-preview-host";
 import { useMusicControlsOptional } from "@/lib/music-context";
 import { PhoneResourcesApp, type ResourceSubPage } from "@/components/phone-resources-app";
 import { ShoppingApp } from "@/components/shopping/shopping-app";
-import { GameHubApp } from "@/components/game/game-hub-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
 import { CoCreateApp } from "@/components/cocreate/cocreate-app";
 import { AppMarketApp } from "@/components/app-market/app-market-app";
@@ -402,7 +401,6 @@ function getInstalledCustomIconIds(): Set<string> {
 }
 
 function migrateLegacyDesktopIconId(id: string, customIconIds = getInstalledCustomIconIds()): DesktopIconId | null {
-  if (id === "weibo") return "game";
   if (id === "forum") return "cocreate";
   if (isCustomAppIconId(id) && customIconIds.has(id)) return id;
   return id in ICONS ? id as IconId : null;
@@ -1378,7 +1376,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Noto Serif SC", "Source Han Serif SC", "SF Pro Text", "Inter", "Segoe UI",
       "Microsoft YaHei", "STKaiti", "KaiTi", "Arial", "Helvetica", "AIVirtualPhoneUserFont",
       "Huiwen", "Bodoni Moda", "EB Garamond", "Long Cang", "Special Elite", "Cinzel", "Press Start 2P",
-      "Game Hall Fredoka", "Game Hall Caveat", "Game Hall Zen Maru Gothic",
+      "Zen Maru Gothic",
       "NoteWall Ximai", "NoteWall Xiaozhitiao", "NoteWall Huiwen"
     ];
     if (systemFonts.some(f => f.toLowerCase() === fontName.toLowerCase())) return;
@@ -4057,10 +4055,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
     if (activeApp === "shopping") {
       return null;
-    }
-
-    if (activeApp === "game") {
-      return <GameHubApp onClose={() => setActiveApp(null)} />;
     }
 
     if (activeApp === "mixology") {
