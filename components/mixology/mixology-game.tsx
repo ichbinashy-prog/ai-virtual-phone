@@ -5,8 +5,8 @@
 // 装饰材料的 CSS 以 <style> 注入本画面容器（认 .mix-* 官方语义类）。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowUpToLine, ChevronLeft, Copy, History, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Sun, WandSparkles, X } from "lucide-react";
-import { continueMix, editMixTurn, generateMixReply, canReplayMixFrom, MIX_STORE_SNAPSHOT_TURNS, mixTurnRawText, recordMixPanelStore, refreshMixOpening, regenerateMixTail, rerollMixReply, rerunMixFilters, runMixEditSync, runMixSessionEnd, truncateMixAfterTurn } from "@/lib/mixology/engine";
+import { ArrowUpToLine, ChevronLeft, ChevronRight, Copy, History, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Sun, WandSparkles, X } from "lucide-react";
+import { continueMix, editMixTurn, generateMixReply, canReplayMixFrom, MIX_STORE_SNAPSHOT_TURNS, mixTurnRawText, recordMixPanelStore, refreshMixOpening, regenerateMixTail, rerollMixReply, rerunMixFilters, runMixEditSync, runMixSessionEnd, switchMixTurnVariant, truncateMixAfterTurn } from "@/lib/mixology/engine";
 import { findMixConnector, getMixMaterial, getMixSession, isMixBuiltinId, listMixPickables, MIX_CABINET_UPDATED_EVENT, resolveMixRecipeMaterials, saveMixMaterial, saveMixSession } from "@/lib/mixology/storage";
 import { applyMixMacros, MIX_DEFAULT_USER_NAME } from "@/lib/mixology/assembler";
 import { buildMixConditionContext, pickActiveMixMaterials } from "@/lib/mixology/state";
@@ -77,6 +77,10 @@ function TurnActions({
     align,
     disabled,
     canRewind,
+    variantCount,
+    variantIndex,
+    onPrevVariant,
+    onNextVariant,
     onCopy,
     onRewind,
     onEdit,
@@ -84,12 +88,41 @@ function TurnActions({
     align: "left" | "right";
     disabled: boolean;
     canRewind: boolean;
+    variantCount?: number;
+    variantIndex?: number;
+    onPrevVariant?: () => void;
+    onNextVariant?: () => void;
     onCopy: () => void;
     onRewind: () => void;
     onEdit: () => void;
 }) {
+    const hasVariants = typeof variantCount === "number" && variantCount > 1;
+    const currentIndex = typeof variantIndex === "number" ? variantIndex : 0;
     return (
         <div className="mix-turn-actions" data-align={align}>
+            {hasVariants ? (
+                <div className="mix-turn-variants">
+                    <button
+                        type="button"
+                        className="mix-turn-var-btn"
+                        onClick={onPrevVariant}
+                        disabled={disabled || currentIndex <= 0}
+                        aria-label="上一版"
+                    >
+                        <ChevronLeft size={12} />
+                    </button>
+                    <span className="mix-turn-var-indicator">{currentIndex + 1}/{variantCount}</span>
+                    <button
+                        type="button"
+                        className="mix-turn-var-btn"
+                        onClick={onNextVariant}
+                        disabled={disabled || currentIndex >= variantCount - 1}
+                        aria-label="下一版"
+                    >
+                        <ChevronRight size={12} />
+                    </button>
+                </div>
+            ) : null}
             <button type="button" className="mix-turn-act" onClick={onCopy} disabled={disabled} aria-label="复制"><Copy size={13} /></button>
             {canRewind ? (
                 <button type="button" className="mix-turn-act" onClick={onRewind} disabled={disabled} aria-label="回溯到这里"><History size={13} /></button>
@@ -1182,11 +1215,23 @@ export function MixologyGame({ sessionId, onBack, onToast }: GameProps) {
                 {session.turns.slice(hiddenTurnCount).map((turn, offset) => {
                     const idx = hiddenTurnCount + offset;
                     const isLast = idx === session.turns.length - 1;
+                    const variantCount = turn.variants?.length ?? 1;
+                    const variantIndex = turn.variantIndex ?? (variantCount - 1);
                     const actions = (
                         <TurnActions
                             align={turn.role === "user" ? "right" : "left"}
                             disabled={busy}
                             canRewind={!isLast}
+                            variantCount={turn.role === "assistant" ? variantCount : undefined}
+                            variantIndex={turn.role === "assistant" ? variantIndex : undefined}
+                            onPrevVariant={() => {
+                                const updated = switchMixTurnVariant(sessionId, turn.id, variantIndex - 1);
+                                setSession(updated);
+                            }}
+                            onNextVariant={() => {
+                                const updated = switchMixTurnVariant(sessionId, turn.id, variantIndex + 1);
+                                setSession(updated);
+                            }}
                             onCopy={() => copyTurn(turn)}
                             onRewind={() => setConfirm({ type: "rewind", turnId: turn.id })}
                             onEdit={() => setEditing({ id: turn.id, draft: mixTurnRawText(turn) })}

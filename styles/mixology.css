@@ -1417,13 +1417,51 @@
     align-items: flex-end;
 }
 
-/* ── 每条消息下方的操作行（复制/回溯/编辑）── */
+/* ── 每条消息下方的操作行（多候选翻页/复制/回溯/编辑）── */
 .mix-turn-actions {
     display: flex;
-    gap: 16px;
+    align-items: center;
+    gap: 14px;
     margin: 5px 2px 2px;
     opacity: 0.42;
     transition: opacity 0.15s;
+}
+
+.mix-turn-variants {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-right: 2px;
+    padding: 1px 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 11px;
+    line-height: 1;
+    user-select: none;
+}
+
+.mix-turn-var-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+    background: none;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    border-radius: 50%;
+}
+
+.mix-turn-var-btn:disabled {
+    opacity: 0.25;
+    cursor: default;
+}
+
+.mix-turn-var-indicator {
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    padding: 0 2px;
+    letter-spacing: -0.02em;
 }
 
 .mix-turn-actions:hover {

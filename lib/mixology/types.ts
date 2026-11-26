@@ -758,6 +758,12 @@ export type MixTurn = {
     ticketId?: string;
     encoreId?: string;
     /**
+     * 多候选分支（重roll保留历史版本）：若该轮产生过多个回答，存全部版本的快照。
+     */
+    variants?: Array<Pick<MixTurn, "text" | "rawText" | "ticketRaw" | "encoreRaw" | "ticketRaws" | "encoreRaws" | "ticketId" | "encoreId" | "state" | "mechanismStore" | "createdAt">>;
+    /** 当前选中的候选分支索引（默认 0） */
+    variantIndex?: number;
+    /**
      * 这一轮结束时记住的值。回溯 / 重说 / 编辑某轮之后，
      * 直接取剩下最后一轮的这份快照还原，数字不会停留在被丢掉的未来。
      */

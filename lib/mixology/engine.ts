@@ -727,7 +727,7 @@ function withRolledBackState(session: MixSession, turns: MixTurn[]): MixSession 
     };
 }
 
-/** 重说：丢弃最后一条 assistant 回复重新生成（开场白除外） */
+/** 重说：生成新回复，并将上一版存入多候选分支（开场白除外） */
 export async function rerollMixReply(sessionId: string, signal?: AbortSignal, onDelta?: (text: string) => void): Promise<MixReplyResult> {
     const current = getMixSession(sessionId);
     if (!current) throw new ChatEngineError("对局不存在。");
@@ -735,6 +735,23 @@ export async function rerollMixReply(sessionId: string, signal?: AbortSignal, on
     if (!last || last.role !== "assistant" || current.turns.length <= 1) {
         throw new ChatEngineError("现在没有可以重说的回复。");
     }
+    // 提取当前轮次并整合成旧候选快照
+    const currentCandidate = {
+        text: last.text,
+        rawText: last.rawText,
+        ticketRaw: last.ticketRaw,
+        encoreRaw: last.encoreRaw,
+        ticketRaws: last.ticketRaws,
+        encoreRaws: last.encoreRaws,
+        ticketId: last.ticketId,
+        encoreId: last.encoreId,
+        state: last.state,
+        mechanismStore: last.mechanismStore,
+        createdAt: last.createdAt,
+    };
+    const priorVariants = Array.isArray(last.variants) && last.variants.length > 0
+        ? last.variants
+        : [currentCandidate];
     const trimmedSession = withRolledBackState(current, current.turns.slice(0, -1));
     saveMixSession(trimmedSession);
     const beforeLast = trimmedSession.turns[trimmedSession.turns.length - 1];
@@ -742,7 +759,72 @@ export async function rerollMixReply(sessionId: string, signal?: AbortSignal, on
     const nudge = beforeLast?.role === "assistant"
         ? "（请接着上文继续推进剧情，换一个写法，不要重复。）"
         : undefined;
-    return runMixGeneration(trimmedSession, nudge, signal, false, onDelta);
+    const result = await runMixGeneration(trimmedSession, nudge, signal, false, onDelta);
+    // 生成完成后，把历史版本挂在最新的新轮次上
+    const freshlyLoaded = getMixSession(sessionId);
+    if (freshlyLoaded && freshlyLoaded.turns.length > 0) {
+        const newLast = freshlyLoaded.turns[freshlyLoaded.turns.length - 1];
+        if (newLast && newLast.role === "assistant") {
+            const updatedVariants = [...priorVariants, {
+                text: newLast.text,
+                rawText: newLast.rawText,
+                ticketRaw: newLast.ticketRaw,
+                encoreRaw: newLast.encoreRaw,
+                ticketRaws: newLast.ticketRaws,
+                encoreRaws: newLast.encoreRaws,
+                ticketId: newLast.ticketId,
+                encoreId: newLast.encoreId,
+                state: newLast.state,
+                mechanismStore: newLast.mechanismStore,
+                createdAt: newLast.createdAt,
+            }];
+            newLast.variants = updatedVariants;
+            newLast.variantIndex = updatedVariants.length - 1;
+            saveMixSession(freshlyLoaded);
+            result.session = freshlyLoaded;
+            result.turn = newLast;
+        }
+    }
+    return result;
+}
+
+/** 在多个候选版本之间切换 */
+export function switchMixTurnVariant(sessionId: string, turnId: string, targetIndex: number): MixSession {
+    const current = getMixSession(sessionId);
+    if (!current) throw new ChatEngineError("对局不存在。");
+    const idx = current.turns.findIndex((t) => t.id === turnId);
+    if (idx < 0) throw new ChatEngineError("消息不存在。");
+    const turn = current.turns[idx];
+    if (!turn.variants || turn.variants.length <= 1) return current;
+    const clamped = Math.max(0, Math.min(targetIndex, turn.variants.length - 1));
+    if (turn.variantIndex === clamped) return current;
+    const target = turn.variants[clamped];
+    const updatedTurn: MixTurn = {
+        ...turn,
+        text: target.text,
+        rawText: target.rawText,
+        ticketRaw: target.ticketRaw,
+        encoreRaw: target.encoreRaw,
+        ticketRaws: target.ticketRaws,
+        encoreRaws: target.encoreRaws,
+        ticketId: target.ticketId,
+        encoreId: target.encoreId,
+        state: target.state,
+        mechanismStore: target.mechanismStore,
+        variantIndex: clamped,
+    };
+    const nextTurns = [...current.turns];
+    nextTurns[idx] = updatedTurn;
+    // 若切换的是最后一轮，同步全局 state 和 mechanismStore
+    const isLast = idx === current.turns.length - 1;
+    const nextSession: MixSession = {
+        ...current,
+        turns: nextTurns,
+        state: isLast ? (target.state ?? current.state) : current.state,
+        mechanismStore: isLast ? (target.mechanismStore ?? current.mechanismStore) : current.mechanismStore,
+    };
+    saveMixSession(nextSession);
+    return nextSession;
 }
 
 /** 继续：不发言，让角色接着写（推进指令不落库） */
