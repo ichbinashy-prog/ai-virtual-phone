@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpToLine, ChevronLeft, ChevronRight, Copy, History, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Sun, WandSparkles, X } from "lucide-react";
-import { continueMix, editMixTurn, generateMixReply, canReplayMixFrom, MIX_STORE_SNAPSHOT_TURNS, mixTurnRawText, recordMixPanelStore, refreshMixOpening, regenerateMixTail, rerollMixReply, rerunMixFilters, runMixEditSync, runMixSessionEnd, switchMixTurnVariant, truncateMixAfterTurn } from "@/lib/mixology/engine";
+import { continueMix, editMixTurn, generateMixReply, canReplayMixFrom, MIX_STORE_SNAPSHOT_TURNS, mixTurnRawText, recordMixPanelStore, refreshMixOpening, regenerateMixTail, rerollMixReply, rerunMixFilters, resolveMixApiConfig, runMixEditSync, runMixSessionEnd, switchMixTurnVariant, truncateMixAfterTurn } from "@/lib/mixology/engine";
 import { findMixConnector, getMixMaterial, getMixSession, isMixBuiltinId, listMixPickables, MIX_CABINET_UPDATED_EVENT, resolveMixRecipeMaterials, saveMixMaterial, saveMixSession } from "@/lib/mixology/storage";
 import { applyMixMacros, MIX_DEFAULT_USER_NAME } from "@/lib/mixology/assembler";
 import { buildMixConditionContext, pickActiveMixMaterials } from "@/lib/mixology/state";
@@ -382,6 +382,15 @@ export function MixologyGame({ sessionId, onBack, onToast }: GameProps) {
      * 回传轮数：默认不限（全部历史都发给模型），玩家在修改方案弹窗里调了才裁。
      * 只裁请求内容，存储与界面回放完整；随对局保存。
      */
+    const defaultModelName = useMemo(() => {
+        try {
+            const cfg = resolveMixApiConfig();
+            return (cfg?.defaultModel || (cfg as unknown as { model?: string })?.model || "").trim();
+        } catch {
+            return "";
+        }
+    }, []);
+
     const [histOpen, setHistOpen] = useState(false);
     const setHistoryLimit = useCallback((limit: number | undefined) => {
         const current = getMixSession(sessionId);
@@ -1245,9 +1254,9 @@ export function MixologyGame({ sessionId, onBack, onToast }: GameProps) {
                         </div>
                     ) : (
                         <div className="mix-assistant-turn" key={turn.id} data-turn={turn.id} data-turn-id={turn.id}>
-                            {turn.modelName ? (
-                                <div className="mix-turn-model-badge">{turn.modelName}</div>
-                            ) : null}
+                            <div className="mix-turn-model-badge">
+                                {turn.modelName || defaultModelName || "AI"}
+                            </div>
                             <AssistantTurn turn={turn} ticketFrames={turnTicketFrames(turn)} encoreFrames={turnEncoreFrames(turn)} filterRules={assets.filterRules} state={turn.state} dialogue={dialogueFor(turn.id)} />
                             {/* 信任模式机括的坑位：prose 拿这一轮的正文容器本身，turn 在正文下方给一块 */}
                             {trustedBase ? trustedMechanisms.map((material) => {

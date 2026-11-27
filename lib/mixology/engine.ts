@@ -586,11 +586,12 @@ async function runMixGeneration(
     const nextState = mergeHookState(stateFromTicket, afterHook.state);
     const keptTickets = assembled.hasTicket ? ticketBlocks : [];
     const keptEncores = assembled.hasEncore ? encoreBlocks : [];
+    const activeModelName = (apiConfig.defaultModel || (apiConfig as unknown as { model?: string }).model || "").trim() || undefined;
     const turn: MixTurn = {
         id: createMixId("mixturn"),
         role: "assistant",
         text: finalText,
-        modelName: apiConfig.model?.trim() || undefined,
+        modelName: activeModelName,
         // 真原文存档：机括改写/摘标记行之前的那份，「编辑原始输出」展示的就是它
         rawText: raw,
         // 单块字段冗余存第一块：老读取路径与跨版本数据都还认得
