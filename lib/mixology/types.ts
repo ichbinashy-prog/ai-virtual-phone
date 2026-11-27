@@ -757,10 +757,12 @@ export type MixTurn = {
      */
     ticketId?: string;
     encoreId?: string;
+    /** 生成该回复时使用的模型名（选填） */
+    modelName?: string;
     /**
      * 多候选分支（重roll保留历史版本）：若该轮产生过多个回答，存全部版本的快照。
      */
-    variants?: Array<Pick<MixTurn, "text" | "rawText" | "ticketRaw" | "encoreRaw" | "ticketRaws" | "encoreRaws" | "ticketId" | "encoreId" | "state" | "mechanismStore" | "createdAt">>;
+    variants?: Array<Pick<MixTurn, "text" | "rawText" | "ticketRaw" | "encoreRaw" | "ticketRaws" | "encoreRaws" | "ticketId" | "encoreId" | "state" | "mechanismStore" | "createdAt" | "modelName">>;
     /** 当前选中的候选分支索引（默认 0） */
     variantIndex?: number;
     /**

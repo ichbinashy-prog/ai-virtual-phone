@@ -590,6 +590,7 @@ async function runMixGeneration(
         id: createMixId("mixturn"),
         role: "assistant",
         text: finalText,
+        modelName: apiConfig.model?.trim() || undefined,
         // 真原文存档：机括改写/摘标记行之前的那份，「编辑原始输出」展示的就是它
         rawText: raw,
         // 单块字段冗余存第一块：老读取路径与跨版本数据都还认得
@@ -748,6 +749,7 @@ export async function rerollMixReply(sessionId: string, signal?: AbortSignal, on
         state: last.state,
         mechanismStore: last.mechanismStore,
         createdAt: last.createdAt,
+        modelName: last.modelName,
     };
     const priorVariants = Array.isArray(last.variants) && last.variants.length > 0
         ? last.variants
@@ -759,8 +761,15 @@ export async function rerollMixReply(sessionId: string, signal?: AbortSignal, on
     const nudge = beforeLast?.role === "assistant"
         ? "（请接着上文继续推进剧情，换一个写法，不要重复。）"
         : undefined;
-    const result = await runMixGeneration(trimmedSession, nudge, signal, false, onDelta);
-    // 生成完成后，把历史版本挂在最新的新轮次上
+    let result: MixReplyResult;
+    try {
+        result = await runMixGeneration(trimmedSession, nudge, signal, false, onDelta);
+    } catch (error) {
+        // 生成失败：完整还原上一版，防止当前轮次丢失
+        saveMixSession(current);
+        throw error;
+    }
+    // 生成成功后，把历史版本挂在最新的新轮次上
     const freshlyLoaded = getMixSession(sessionId);
     if (freshlyLoaded && freshlyLoaded.turns.length > 0) {
         const newLast = freshlyLoaded.turns[freshlyLoaded.turns.length - 1];
@@ -777,6 +786,7 @@ export async function rerollMixReply(sessionId: string, signal?: AbortSignal, on
                 state: newLast.state,
                 mechanismStore: newLast.mechanismStore,
                 createdAt: newLast.createdAt,
+                modelName: newLast.modelName,
             }];
             newLast.variants = updatedVariants;
             newLast.variantIndex = updatedVariants.length - 1;
@@ -811,6 +821,7 @@ export function switchMixTurnVariant(sessionId: string, turnId: string, targetIn
         encoreId: target.encoreId,
         state: target.state,
         mechanismStore: target.mechanismStore,
+        modelName: target.modelName,
         variantIndex: clamped,
     };
     const nextTurns = [...current.turns];
