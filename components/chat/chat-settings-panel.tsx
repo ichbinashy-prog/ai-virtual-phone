@@ -207,12 +207,9 @@ const SEARCH_MEDIA_BUBBLE_TYPES = new Set<SearchResultMediaType>([
     "sticker",
     "red_packet",
     "transfer",
-    "payment_request",
-    "gift",
     "image",
     "location",
     "music_share",
-    "xiaohongshu_note_share",
     "media_file",
 ]);
 
@@ -229,8 +226,6 @@ const SEARCH_ACTION_MEDIA_TYPES = new Set<SearchResultMediaType>([
     "decline_red_packet",
     "accept_transfer",
     "decline_transfer",
-    "accept_payment_request",
-    "decline_payment_request",
     "group_admin_notice",
 ]);
 
@@ -269,8 +264,6 @@ function getSearchHaystack(msg: ChatMessage): string {
         clipSearchText(getChatMessagePreview(msg)),
         clipSearchText(msg.mediaData?.label),
         clipSearchText(msg.mediaData?.musicTitle),
-        clipSearchText(msg.mediaData?.xiaohongshuTitle),
-        clipSearchText(msg.mediaData?.giftName),
         clipSearchText(msg.senderName),
     ].filter(Boolean).join("\n");
 }
@@ -793,7 +786,7 @@ export function ChatSettingsPanel({
                                         jumpToSearchMessage(msg.id);
                                     }
                                 }}
-                                className={`chat-bubble-role-${bubbleRole} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${msg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${msg.mediaType === "gift" || msg.mediaType === "image" || isStandaloneHtmlPreview ? "rounded-none" : "rounded-md"} break-words relative cursor-pointer select-none`}
+                                className={`chat-bubble-role-${bubbleRole} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${msg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${msg.mediaType === "image" || isStandaloneHtmlPreview ? "rounded-none" : "rounded-md"} break-words relative cursor-pointer select-none`}
                                 data-ui={bubbleRole === "user" ? "bubble-user" : "bubble-bot"}
                                 data-msg-id={msg.id}
                             >

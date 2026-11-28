@@ -11,24 +11,13 @@ import { resolveUserIdentity } from "./settings-storage";
 import { loadMemoryConfig } from "./memory-storage";
 import type { MemoryConfig } from "./memory-types";
 import { estimateTokens } from "./token-counter";
-import { loadStoryProjectionEntries } from "./story-storage";
 import { buildTwoLevelMomentThreads } from "./moments-comment-threading";
-import { loadVnProjectionEntries } from "./vn-storage";
-import { loadMapProjectionEntries, loadMapSharedProjectionEntries } from "./map-storage";
-import { loadGameProjectionEntries } from "./game-storage";
 import { loadDiaryEntries } from "./diary-entry-storage";
 import type { DiaryEntry, DiaryEntryBlock } from "./diary-entry-types";
 import { loadNoteWallProjectionEntries } from "./notewall-memory";
-import { loadXiaohongshuProjectionEntries } from "./xiaohongshu-memory";
-import { formatXiaohongshuShareForPrompt } from "./chat-share";
 import { loadBlackMarketTheaterProjectionEntries } from "./black-market-storage";
-import { loadInterviewMagazineProjectionEntries } from "./interview-magazine-memory";
-import { loadCoCreateProjectionEntries } from "./cocreate-memory";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
-import { renderUserNameMacro } from "./user-macro";
 import { loadChatOfflineProjectionEntries } from "./chat-offline-storage";
-import { loadCheckPhoneProjectionEntries } from "./checkphone-storage";
-import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { loadCustomAppTimelineEntries } from "./custom-app-storage";
 import {
     canCharacterSeeMomentPost,
@@ -51,8 +40,8 @@ function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
 
 export type NativeTimelineEntry = {
     id: string;
-    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app";
-    sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
+    sourceApp: "chat" | "moments" | "story" | "diary" | "custom_app";
+    sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "diary_entry" | "notewall" | "black_market_theater" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
     sessionId?: string;
@@ -115,11 +104,6 @@ function isPromptHiddenChatMessage(
         || (msg.mediaType === "tool_result" && !!msg.nativeToolResult && !options?.includeNativeToolHistory)
         || msg.mediaType === "tool_notice"
         || msg.mediaType === "memory_write_request";
-}
-
-function renderCharacterMacro(text: string, charName?: string | null): string {
-    const resolvedName = charName?.trim() || "角色";
-    return String(text ?? "").replace(/\{\{\s*char\s*\}\}/gi, resolvedName);
 }
 
 function clipTimelineText(value: string, maxLength: number): string {
@@ -205,8 +189,6 @@ export function loadNativeTimeline(
             else if (msg.mediaType === "decline_red_packet") content = `[${msg.mediaData?.claimer || ""}退回了${msg.mediaData?.owner || ""}的红包]`;
             else if (msg.mediaType === "accept_transfer") content = `[${msg.mediaData?.claimer || ""}领取了${msg.mediaData?.owner || ""}的转账]`;
             else if (msg.mediaType === "decline_transfer") content = `[${msg.mediaData?.claimer || ""}退回了${msg.mediaData?.owner || ""}的转账]`;
-            else if (msg.mediaType === "accept_payment_request") content = `[${msg.mediaData?.claimer || ""}接受了${msg.mediaData?.owner || ""}的代付]`;
-            else if (msg.mediaType === "decline_payment_request") content = `[${msg.mediaData?.claimer || ""}拒绝了${msg.mediaData?.owner || ""}的代付]`;
             else if (msg.mediaType === "poke") content = `[${msg.mediaData?.pokeSender || ""}拍了拍${msg.mediaData?.pokeTarget || ""}]`;
             else if (msg.mediaType === "group_admin_notice" && msg.mediaData?.adminAction) {
                 content = buildGroupAdminBracketText(
@@ -237,25 +219,7 @@ export function loadNativeTimeline(
                 else if (msg.mediaType === "contact_card") {
                     content = `[名片:${msg.mediaData?.contactCardName || msg.mediaData?.label || "联系人"}]`;
                 }
-                else if (msg.mediaType === "gift") {
-                    const giftName = msg.mediaData?.giftName || msg.mediaData?.label || "礼物";
-                    content = msg.mediaData?.recipientName
-                        ? `[礼物:${giftName}:${msg.mediaData.recipientName}]`
-                        : `[礼物:${giftName}]`;
-                }
-                else if (msg.mediaType === "payment_request") content = formatShoppingPaymentRequestHistory({
-                    amount: msg.mediaData?.amount,
-                    amountLabel: msg.mediaData?.paymentRequestAmountLabel,
-                    items: msg.mediaData?.paymentRequestItems,
-                    itemsText: msg.mediaData?.paymentRequestItemsText,
-                });
                 else if (msg.mediaType === "music_share") content = `[音乐分享:${msg.mediaData?.musicTitle || ""}]`;
-                else if (msg.mediaType === "xiaohongshu_note_share") content = formatXiaohongshuShareForPrompt({
-                    author: msg.mediaData?.xiaohongshuAuthor,
-                    title: msg.mediaData?.xiaohongshuTitle,
-                    body: msg.mediaData?.xiaohongshuBody,
-                    description: msg.mediaData?.xiaohongshuDescription,
-                });
                 else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
             }
 
@@ -327,8 +291,6 @@ export function loadNativeTimeline(
             else if (msg.mediaType === "decline_red_packet") content = "[拒收红包]";
             else if (msg.mediaType === "accept_transfer") content = "[领取转账]";
             else if (msg.mediaType === "decline_transfer") content = "[拒收转账]";
-            else if (msg.mediaType === "accept_payment_request") content = "[接受代付]";
-            else if (msg.mediaType === "decline_payment_request") content = "[拒绝代付]";
             else if (msg.mediaType === "poke") content = `[我拍了拍${msg.mediaData?.pokeTarget || ""}]`;
             // Represent rich media as text when content is empty
             else if (!content && msg.mediaType) {
@@ -340,18 +302,6 @@ export function loadNativeTimeline(
                 else if (msg.mediaType === "contact_card") {
                     content = `[名片:${msg.mediaData?.contactCardName || msg.mediaData?.label || "联系人"}]`;
                 }
-                else if (msg.mediaType === "gift") {
-                    const giftName = msg.mediaData?.giftName || msg.mediaData?.label || "礼物";
-                    content = msg.mediaData?.recipientName
-                        ? `[礼物:${giftName}:${msg.mediaData.recipientName}]`
-                        : `[礼物:${giftName}]`;
-                }
-                else if (msg.mediaType === "payment_request") content = formatShoppingPaymentRequestHistory({
-                    amount: msg.mediaData?.amount,
-                    amountLabel: msg.mediaData?.paymentRequestAmountLabel,
-                    items: msg.mediaData?.paymentRequestItems,
-                    itemsText: msg.mediaData?.paymentRequestItemsText,
-                });
                 else if (msg.mediaType === "app_card") {
                     const appName = msg.mediaData?.appName || "APP";
                     const title = msg.mediaData?.appCardTitle || msg.mediaData?.label || "应用卡片";
@@ -361,12 +311,6 @@ export function loadNativeTimeline(
                 else if (msg.mediaType === "voice_call" || msg.mediaType === "video_call") content = `[我发起了${msg.mediaType === "voice_call" ? "语音" : "视频"}通话]`;
                 else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
                 else if (msg.mediaType === "music_share") content = `[音乐分享:${msg.mediaData?.musicTitle || ""}]`;
-                else if (msg.mediaType === "xiaohongshu_note_share") content = formatXiaohongshuShareForPrompt({
-                    author: msg.mediaData?.xiaohongshuAuthor,
-                    title: msg.mediaData?.xiaohongshuTitle,
-                    body: msg.mediaData?.xiaohongshuBody,
-                    description: msg.mediaData?.xiaohongshuDescription,
-                });
                 else if (msg.mediaType === "media_file") {
                     const ft = msg.mediaData?.fileType;
                     const label = msg.mediaData?.fileName || "文件";
@@ -512,27 +456,6 @@ export function loadNativeTimeline(
         });
     }
 
-    // ── Story projections ──
-    const storyEntries = loadStoryProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-        userName,
-        charName,
-    });
-    for (const storyEntry of storyEntries) {
-        entries.push({
-            id: storyEntry.id,
-            sourceApp: "story",
-            sourceDetail: "story",
-            timestamp: storyEntry.timestamp,
-            content: formatStoredPromptEventContent(storyEntry.content, {
-                label: "事件",
-                timestamp: storyEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
     // ── Offline chat projections ──
     const offlineEntries = loadChatOfflineProjectionEntries(characterId, {
         afterTimestamp: options?.afterTimestamp,
@@ -574,76 +497,6 @@ export function loadNativeTimeline(
         });
     }
 
-    // ── VN projections ──
-    const vnEntries = loadVnProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const vnEntry of vnEntries) {
-        entries.push({
-            id: vnEntry.id,
-            sourceApp: "vn",
-            timestamp: vnEntry.timestamp,
-            content: formatStoredPromptEventContent(vnEntry.content, {
-                label: "事件",
-                timestamp: vnEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
-    // ── Map adventure projections ──
-    const mapEntries = loadMapProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const mapEntry of mapEntries) {
-        entries.push({
-            id: mapEntry.id,
-            sourceApp: "map",
-            timestamp: mapEntry.timestamp,
-            content: formatStoredPromptEventContent(renderUserNameMacro(mapEntry.content, userName), {
-                label: "跑团游戏",
-                timestamp: mapEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
-    // Multi-character adventure worlds are shared context, but still part of the
-    // same recent timeline and should not ride a separate shared-memory channel.
-    const sharedMapEntries = loadMapSharedProjectionEntries([characterId], {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const mapEntry of sharedMapEntries) {
-        entries.push({
-            id: mapEntry.id,
-            sourceApp: "map",
-            timestamp: mapEntry.timestamp,
-            content: formatStoredPromptEventContent(renderUserNameMacro(mapEntry.content, userName), {
-                label: "跑团游戏",
-                timestamp: mapEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
-    // ── Game hall projections ──
-    const gameEntries = loadGameProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const gameEntry of gameEntries) {
-        entries.push({
-            id: gameEntry.id,
-            sourceApp: "game",
-            sourceDetail: "game",
-            authorType: "character",
-            timestamp: gameEntry.timestamp,
-            content: `${formatPromptEventLabel("小游戏", gameEntry.timestamp, timeAware, timestampOptions)} ${gameEntry.summary}`,
-        });
-    }
-
     // ── Diary entries ──
     const diaryEntries = loadDiaryEntries().filter(entry =>
         entry.characterId === characterId
@@ -680,88 +533,6 @@ export function loadNativeTimeline(
         });
     }
 
-    // ── Xiaohongshu projections ──
-    const xiaohongshuEntries = loadXiaohongshuProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const xiaohongshuEntry of xiaohongshuEntries) {
-        entries.push({
-            id: xiaohongshuEntry.id,
-            sourceApp: "xiaohongshu",
-            sourceDetail: "xiaohongshu",
-            authorType: "character",
-            timestamp: xiaohongshuEntry.timestamp,
-            content: formatStoredPromptEventContent(xiaohongshuEntry.content, {
-                label: "小红书",
-                timestamp: xiaohongshuEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
-    // ── Check phone projections ──
-    const checkPhoneEntries = loadCheckPhoneProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const checkPhoneEntry of checkPhoneEntries) {
-        const rendered = renderCharacterMacro(renderUserNameMacro(checkPhoneEntry.content, userName), charName);
-        entries.push({
-            id: checkPhoneEntry.id,
-            sourceApp: "checkphone",
-            sourceDetail: "checkphone",
-            authorType: "user",
-            timestamp: checkPhoneEntry.timestamp,
-            content: formatStoredPromptEventContent(rendered, {
-                label: "查手机",
-                timestamp: checkPhoneEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
-    // ── Interview magazine projections ──
-    const interviewEntries = loadInterviewMagazineProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const interviewEntry of interviewEntries) {
-        entries.push({
-            id: interviewEntry.id,
-            sourceApp: "interview_magazine",
-            sourceDetail: interviewEntry.shared ? "interview_shared_issue" : "interview_issue",
-            authorType: "character",
-            timestamp: interviewEntry.timestamp,
-            content: formatStoredPromptEventContent(renderUserNameMacro(interviewEntry.content, userName), {
-                label: "访谈",
-                timestamp: interviewEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
-    // ── Co-create projections ──
-    const cocreateEntries = loadCoCreateProjectionEntries(characterId, {
-        afterTimestamp: options?.afterTimestamp,
-    });
-    for (const cocreateEntry of cocreateEntries) {
-        entries.push({
-            id: cocreateEntry.id,
-            sourceApp: "cocreate",
-            sourceDetail: "cocreate_project",
-            authorType: "character",
-            sessionId: cocreateEntry.sessionId,
-            timestamp: cocreateEntry.timestamp,
-            content: formatStoredPromptEventContent(cocreateEntry.content, {
-                label: "共创",
-                timestamp: cocreateEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
-        });
-    }
-
     // ── Custom app timeline events ──
     const customAppEntries = loadCustomAppTimelineEntries(characterId, {
         afterTimestamp: options?.afterTimestamp,
@@ -792,21 +563,13 @@ export function loadNativeTimeline(
 }
 
 // Fixed order — lower = further from LLM output (appears higher in prompt)
-const FEATURE_ORDER: Record<string, number> = { map: 0, game: 0.5, moments: 1, xiaohongshu: 1.5, checkphone: 1.7, story: 2, vn: 2, theater: 2.2, interview: 2.35, cocreate: 2.4, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
+const FEATURE_ORDER: Record<string, number> = { moments: 1, theater: 2.2, diary_entry: 2.45, notewall: 2.5, custom_app: 2.6, group_chat: 3, chat: 4 };
 // Map appId → XML tag name for the "current feature" wrapper
 const FEATURE_TAG: Record<string, string> = {
     chat: "recent_chat",
     group_chat: "recent_group_chat",
     moments: "recent_moments",
-    story: "recent_events",
-    vn: "recent_events",
-    adventure: "recent_game",
-    game: "recent_game",
     diary: "recent_notewall",
-    xiaohongshu: "recent_xiaohongshu",
-    checkphone: "recent_checkphone",
-    interview_magazine: "recent_interview",
-    cocreate: "recent_cocreate",
 };
 
 function getFeatureTag(appId: string): string {
@@ -902,8 +665,6 @@ export function filterTimelineByAllowedSources(
             return rules.chat !== false;
         }
         if (source === "story") return rules.story !== false;
-        if (source === "vn") return rules.vn !== false;
-        if (source === "map") return rules.adventure !== false;
         return (rules as Record<string, boolean | undefined>)[source] !== false;
     });
 }
@@ -955,7 +716,7 @@ export function prepareShortTermContext(
     const currentTag = getFeatureTag(appId);
     const history = options?.history ?? [];
     const characterName = loadCharacters().find(c => c.id === characterId)?.name ?? "角色";
-    const wrapsCurrentHistory = appId === "chat" || appId === "group_chat" || appId === "story" || appId === "vn" || appId === "adventure";
+    const wrapsCurrentHistory = appId === "chat" || appId === "group_chat";
     const skipDirectChatEntries = appId === "chat" && !options?.includeDirectChatEntries;
 
     // ── Collect non-history entries per block ──
@@ -967,40 +728,9 @@ export function prepareShortTermContext(
         raw.push({ tag: "recent_moments", order: FEATURE_ORDER.moments, entries: momentsEntries });
     }
 
-    if (appId !== "story") {
-        const storyEntries = timeline.filter(e =>
-            e.sourceApp === "story"
-            && e.sourceDetail !== "black_market_theater"
-            && !isChatOfflineEntry(e)
-        );
-        if (storyEntries.length > 0) {
-            raw.push({ tag: "recent_events", order: FEATURE_ORDER.story, entries: storyEntries });
-        }
-    }
-
     const theaterEntries = timeline.filter(e => e.sourceApp === "story" && e.sourceDetail === "black_market_theater");
     if (theaterEntries.length > 0) {
         raw.push({ tag: "recent_theater", order: FEATURE_ORDER.theater, entries: theaterEntries });
-    }
-
-    if (appId !== "vn") {
-        const vnEntries = timeline.filter(e => e.sourceApp === "vn");
-        if (vnEntries.length > 0) {
-            raw.push({ tag: "recent_events", order: FEATURE_ORDER.vn, entries: vnEntries });
-        }
-    }
-
-    // Map adventure projections — skip in adventure mode (already has full journal/stream context)
-    if (appId !== "adventure") {
-        const mapEventEntries = timeline.filter(e => e.sourceApp === "map");
-        if (mapEventEntries.length > 0) {
-            raw.push({ tag: "recent_game", order: FEATURE_ORDER.map, entries: mapEventEntries });
-        }
-    }
-
-    const gameEventEntries = timeline.filter(e => e.sourceApp === "game");
-    if (gameEventEntries.length > 0) {
-        raw.push({ tag: "recent_game", order: FEATURE_ORDER.game, entries: gameEventEntries });
     }
 
     const diaryEntries = timeline.filter(e => e.sourceApp === "diary" && e.sourceDetail === "diary_entry");
@@ -1011,26 +741,6 @@ export function prepareShortTermContext(
     const noteWallEntries = timeline.filter(e => e.sourceApp === "diary" && e.sourceDetail === "notewall");
     if (noteWallEntries.length > 0) {
         raw.push({ tag: "recent_notewall", order: FEATURE_ORDER.notewall, entries: noteWallEntries });
-    }
-
-    const xiaohongshuEntries = timeline.filter(e => e.sourceApp === "xiaohongshu");
-    if (xiaohongshuEntries.length > 0) {
-        raw.push({ tag: "recent_xiaohongshu", order: FEATURE_ORDER.xiaohongshu, entries: xiaohongshuEntries });
-    }
-
-    const checkPhoneEntries = timeline.filter(e => e.sourceApp === "checkphone");
-    if (checkPhoneEntries.length > 0) {
-        raw.push({ tag: "recent_checkphone", order: FEATURE_ORDER.checkphone, entries: checkPhoneEntries });
-    }
-
-    const interviewEntries = timeline.filter(e => e.sourceApp === "interview_magazine");
-    if (interviewEntries.length > 0) {
-        raw.push({ tag: "recent_interview", order: FEATURE_ORDER.interview, entries: interviewEntries });
-    }
-
-    const cocreateEntries = timeline.filter(e => e.sourceApp === "cocreate");
-    if (cocreateEntries.length > 0) {
-        raw.push({ tag: "recent_cocreate", order: FEATURE_ORDER.cocreate, entries: cocreateEntries });
     }
 
     const customAppEntries = timeline.filter(e => e.sourceApp === "custom_app");
@@ -1232,33 +942,9 @@ export function prepareGroupShortTermContext(
         raw.push({ tag: "recent_moments", order: FEATURE_ORDER.moments, entries: momentsEntries });
     }
 
-    const storyEntries = timeline.filter(e =>
-        e.sourceApp === "story"
-        && e.sourceDetail !== "black_market_theater"
-        && !isChatOfflineEntry(e)
-    );
-    if (storyEntries.length > 0) {
-        raw.push({ tag: "recent_events", order: FEATURE_ORDER.story, entries: storyEntries });
-    }
-
     const theaterEntries = timeline.filter(e => e.sourceApp === "story" && e.sourceDetail === "black_market_theater");
     if (theaterEntries.length > 0) {
         raw.push({ tag: "recent_theater", order: FEATURE_ORDER.theater, entries: theaterEntries });
-    }
-
-    const vnEntries = timeline.filter(e => e.sourceApp === "vn");
-    if (vnEntries.length > 0) {
-        raw.push({ tag: "recent_events", order: FEATURE_ORDER.vn, entries: vnEntries });
-    }
-
-    const mapEntries = timeline.filter(e => e.sourceApp === "map");
-    if (mapEntries.length > 0) {
-        raw.push({ tag: "recent_game", order: FEATURE_ORDER.map, entries: mapEntries });
-    }
-
-    const gameEntries = timeline.filter(e => e.sourceApp === "game");
-    if (gameEntries.length > 0) {
-        raw.push({ tag: "recent_game", order: FEATURE_ORDER.game, entries: gameEntries });
     }
 
     const diaryEntries = timeline.filter(e => e.sourceApp === "diary" && e.sourceDetail === "diary_entry");
@@ -1269,26 +955,6 @@ export function prepareGroupShortTermContext(
     const noteWallEntries = timeline.filter(e => e.sourceApp === "diary" && e.sourceDetail === "notewall");
     if (noteWallEntries.length > 0) {
         raw.push({ tag: "recent_notewall", order: FEATURE_ORDER.notewall, entries: noteWallEntries });
-    }
-
-    const xiaohongshuEntries = timeline.filter(e => e.sourceApp === "xiaohongshu");
-    if (xiaohongshuEntries.length > 0) {
-        raw.push({ tag: "recent_xiaohongshu", order: FEATURE_ORDER.xiaohongshu, entries: xiaohongshuEntries });
-    }
-
-    const checkPhoneEntries = timeline.filter(e => e.sourceApp === "checkphone");
-    if (checkPhoneEntries.length > 0) {
-        raw.push({ tag: "recent_checkphone", order: FEATURE_ORDER.checkphone, entries: checkPhoneEntries });
-    }
-
-    const interviewEntries = timeline.filter(e => e.sourceApp === "interview_magazine");
-    if (interviewEntries.length > 0) {
-        raw.push({ tag: "recent_interview", order: FEATURE_ORDER.interview, entries: interviewEntries });
-    }
-
-    const cocreateEntries = timeline.filter(e => e.sourceApp === "cocreate");
-    if (cocreateEntries.length > 0) {
-        raw.push({ tag: "recent_cocreate", order: FEATURE_ORDER.cocreate, entries: cocreateEntries });
     }
 
     const customAppEntries = timeline.filter(e => e.sourceApp === "custom_app");
@@ -1383,17 +1049,11 @@ export function prepareGroupShortTermContext(
                 sourceApp: entry.sourceApp,
                 sourceTag: entry.sourceDetail === "group" ? "recent_group_chat" : (
                     entry.sourceApp === "moments" ? "recent_moments" :
-                        entry.sourceApp === "map" ? "recent_game" :
-                            entry.sourceApp === "game" ? "recent_game" :
-                                entry.sourceApp === "xiaohongshu" ? "recent_xiaohongshu" :
-                                    entry.sourceApp === "checkphone" ? "recent_checkphone" :
-                                        entry.sourceApp === "interview_magazine" ? "recent_interview" :
-                                                entry.sourceApp === "cocreate" ? "recent_cocreate" :
-                                                    entry.sourceApp === "custom_app" ? "recent_custom_app" :
-                                                        entry.sourceApp === "story" && entry.sourceDetail === "black_market_theater" ? "recent_theater" :
-                                                            entry.sourceApp === "diary" && entry.sourceDetail === "diary_entry" ? "recent_diary" :
-                                                                entry.sourceApp === "diary" && entry.sourceDetail === "notewall" ? "recent_notewall" :
-                                                                    entry.sourceApp === "chat" ? "recent_chat" : "recent_events"
+                            entry.sourceApp === "custom_app" ? "recent_custom_app" :
+                                entry.sourceApp === "story" && entry.sourceDetail === "black_market_theater" ? "recent_theater" :
+                                    entry.sourceApp === "diary" && entry.sourceDetail === "diary_entry" ? "recent_diary" :
+                                        entry.sourceApp === "diary" && entry.sourceDetail === "notewall" ? "recent_notewall" :
+                                            entry.sourceApp === "chat" ? "recent_chat" : "recent_events"
                 ),
                 text: entry.content,
             });

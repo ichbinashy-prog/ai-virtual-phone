@@ -986,7 +986,7 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                     />
                     <ProfileSettingsSliderItem
                         icon={ThumbsUp}
-                        color={CONTENT_APP_ACCENTS.shopping}
+                        color="#F59E0B"
                         label="点赞概率"
                         desc="角色看到动态后点赞的概率"
                         value={Math.round(config.likeProb * 100)}

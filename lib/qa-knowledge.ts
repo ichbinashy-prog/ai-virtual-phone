@@ -1,5 +1,4 @@
 import { CUSTOM_APP_CREATOR_GUIDE_MD } from "./custom-app-creator-guide";
-import { GAME_CREATOR_GUIDE_MD } from "./game-creator-guide";
 import { CHAT_PLUGIN_FULL_DOC } from "./chat-plugin-docs";
 
 // ── 答疑 App 知识库 ──────────────────────────────────
@@ -8,13 +7,13 @@ import { CHAT_PLUGIN_FULL_DOC } from "./chat-plugin-docs";
 const QA_BASE_KNOWLEDGE_LINES = [
   "# AI 虚拟手机 · 产品知识",
   "",
-  "这是一个基于 Next.js 的 AI 虚拟互动手机：在浏览器中模拟一部完整的手机，支持与用户创建的 AI 角色进行仿真聊天、朋友圈互动与剧情创作。所有 LLM 调用都使用用户自己的 API key，本项目不内置任何模型服务。",
+  "这是一个基于 Next.js 的 AI 虚拟互动手机：在浏览器中模拟一部完整的手机，支持与用户创建的 AI 角色进行仿真聊天、朋友圈互动与内容创作。所有 LLM 调用都使用用户自己的 API key，本项目不内置任何模型服务。",
   "",
   "## 功能版图",
   "- 仿真聊天：私聊 / 群聊 / 朋友圈 / 语音消息 / 转账红包卡片，AI 角色有作息、记忆和长期关系",
   "- 创作系统：角色卡、世界书、预设、正则、独家特调（调酒式角色扮演的材料与配方）；桌面 AI 助手「小卷」可以帮用户创建和修改这些内容（用户想创作角色/世界书/预设/正则/特调材料或调整桌面美化时，应引导他去找小卷）",
-  "- 剧情玩法：剧情模式、视觉小说（漫卷）、查手机、访谈（在场）、地图冒险、手记、便签墙",
-  "- 扩展生态：应用市场（用 SDK 写自定义 APP）、游戏大厅、黑市剧场、内置小游戏",
+  "- 玩法：视觉小说（漫卷）、查手机、地图冒险、手记、便签墙",
+  "- 扩展生态：应用市场（用 SDK 写自定义 APP）、黑市剧场",
   "- 多媒体：AI 生图、Minimax 语音合成、网易云在线音乐（需自配 API）、3D 世界搭建（筑境，需 Tripo key）",
   "- 桌面美化：主题、壁纸、贴纸小组件、自定义 CSS，支持 PWA 安装到手机桌面",
   "",
@@ -29,7 +28,7 @@ const QA_BASE_KNOWLEDGE_LINES = [
   "- 数据都存在浏览器本地（IndexedDB）：清浏览器数据会丢档，建议定期在设置里备份导出；换设备需导出/导入。",
   "- 部署：可部署到 Netlify / Vercel，需在平台后台设置环境变量 NEXT_PUBLIC_SELF_HOSTED_MODE=true（单机模式，跳过账号门禁）。",
   "- 仓库有 main（正常设备）与 test（兼容设备）两个分支：部分设备全屏或显示异常时部署 test 分支。",
-  "- 云端功能（账号、便签墙、游戏大厅、应用市场、黑市等）需要自建 Supabase 并执行 docs/ 下对应建表脚本。",
+  "- 云端功能（账号、便签墙、应用市场、黑市等）需要自建 Supabase 并执行 docs/ 下对应建表脚本。",
   "",
   "## 环境变量速查（全部可选，除单机模式开关）",
   "- NEXT_PUBLIC_SELF_HOSTED_MODE：true=单机模式（自部署推荐）；false=启用账号/激活码门禁（需 Supabase）",
@@ -57,12 +56,6 @@ const QA_TOPIC_DOCS: QaTopicDoc[] = [
     label: "自定义 APP 制作说明",
     keywords: ["自定义app", "自定义 app", "自定义应用", "应用市场", "写个app", "做个app", "做一个app", "sdk"],
     doc: () => CUSTOM_APP_CREATOR_GUIDE_MD,
-  },
-  {
-    id: "game",
-    label: "小游戏制作说明",
-    keywords: ["小游戏", "做游戏", "写游戏", "游戏大厅", "游戏模板", "gamehtml"],
-    doc: () => GAME_CREATOR_GUIDE_MD,
   },
   {
     id: "chat-plugin",

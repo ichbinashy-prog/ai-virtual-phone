@@ -20,7 +20,7 @@ import { prepareShortTermContext } from "./short-term-assembler";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { getWeekStartIso } from "./calendar-utils";
 
-// ── Resolve configs (same pattern as story-engine) ──
+// ── Resolve configs (same pattern as other engines) ──
 
 function resolveDwellingConfigs(characterId: string) {
     const bindings = loadBindingConfig();

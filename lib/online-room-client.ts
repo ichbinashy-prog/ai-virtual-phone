@@ -1,6 +1,6 @@
 // 联机房间客户端：房间元数据走自己的服务端路由（登录/封禁/准入校验），
 // 房内消息走浏览器直连 Supabase Realtime（broadcast + presence，不落库）。
-// 自定义 APP 桥与游戏大厅桥共用这一份实现。
+// 自定义 APP 桥的实现。
 
 import { RealtimeChannel, RealtimeClient } from "@supabase/realtime-js";
 
@@ -93,7 +93,7 @@ async function roomApi(body: Record<string, unknown>): Promise<Record<string, un
   return data;
 }
 
-/** 一个已连接的联机房间。用完必须调用 leave()（宿主在 APP/游戏关闭时兜底）。 */
+/** 一个已连接的联机房间。用完必须调用 leave()（宿主在 APP 关闭时兜底）。 */
 export class OnlineRoomConnection {
   readonly info: OnlineRoomInfo;
   readonly selfUserId: string;

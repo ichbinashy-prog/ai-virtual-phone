@@ -1,6 +1,6 @@
 // 内容管理客户端：举报提交、管理员判定与管理中心操作的统一封装。
 
-export type ReportContentType = "market_app" | "game" | "game_comment" | "online_doc" | "online_room";
+export type ReportContentType = "market_app" | "online_doc" | "online_room";
 
 export type ContentReport = {
   id: string;

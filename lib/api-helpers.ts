@@ -399,7 +399,7 @@ export function extractLLMContent(data: Record<string, unknown>, provider?: stri
 /**
  * Extract reasoning/thinking content from API response (DeepSeek-R1, Anthropic Claude extended thinking).
  * Returns the reasoning text or empty string if none found.
- * Only used by story mode to prepend as <think> block.
+ * Only used when a caller explicitly asks to surface raw reasoning text.
  */
 export function extractReasoningContent(data: Record<string, unknown>): string {
     if (!data) return "";

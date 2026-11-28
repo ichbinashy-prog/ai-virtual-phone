@@ -87,15 +87,14 @@ NEXT_PUBLIC_SELF_HOSTED_MODE=true
 
 ## 启用自己的 Supabase（可选云端功能）
 
-账号、激活码、成年审核、便签墙、游戏大厅、应用市场、黑市等云端功能需要你自己的 Supabase 项目。推荐在 Supabase SQL Editor 直接执行 `docs/supabase-all-in-one.sql` 一键建齐全部云端功能（幂等脚本，重复执行不会破坏已有数据；粘贴后先确认最后一行是「全部结束」标记再 Run，防止复制被截断）。也可按需执行下列单个脚本：
+账号、激活码、成年审核、便签墙、应用市场、黑市等云端功能需要你自己的 Supabase 项目。推荐在 Supabase SQL Editor 直接执行 `docs/supabase-all-in-one.sql` 一键建齐全部云端功能（幂等脚本，重复执行不会破坏已有数据；粘贴后先确认最后一行是「全部结束」标记再 Run，防止复制被截断）。也可按需执行下列单个脚本：
 
 - `docs/account-supabase.sql`：账号、会话、激活码
 - `docs/verify-supabase.sql`：成年审核与审核图片桶（部署说明见 `docs/verify-setup.md`）
 - `docs/notewall-supabase.sql`：便签墙
-- `docs/game-hall-supabase.sql`：游戏大厅
 - `docs/custom-app-market-supabase.sql`：应用市场
 - `docs/black-market-supabase.sql`：黑市
-- `docs/online-play-supabase.sql`：多人联机（自定义APP/游戏的实时房间与云端共享；已并入一体脚本，另需站点环境变量 `SUPABASE_ANON_KEY`）
+- `docs/online-play-supabase.sql`：多人联机（自定义 APP 的实时房间与云端共享；已并入一体脚本，另需站点环境变量 `SUPABASE_ANON_KEY`）
 - `docs/moderation-supabase.sql`：内容管理（举报/管理员/下架/封号；已并入一体脚本，执行后用 SQL 把自己的账号 role 设为 admin，即可在 设置 → 管理中心 处理举报）
 - `docs/push-supabase.sql`：现实桥「邮件自动」所需的表已并入一体脚本；这个文件本身是旧的站点共享推送，新部署不要单独执行
 

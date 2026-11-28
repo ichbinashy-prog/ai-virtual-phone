@@ -36,8 +36,6 @@ const EXTRA_TAG_LABELS: Record<string, string> = {
     notes: "笔记",
     notewall: "便签墙",
     notewall_reply: "便签墙回复",
-    interview_magazine: "访谈",
-    cocreate: "共创",
     action: "动作",
     tool: "工具",
     host: "主持人",
@@ -130,23 +128,7 @@ export const CONTENT_SCOPE_TAG_GROUPS: TagGroupProfile[] = [
             profile("diary", "notewall_reply", "便签墙回复", ["diary", "notewall_reply"]),
         ],
     },
-    {
-        id: "xiaohongshu",
-        label: "小红书",
-        tags: ["xiaohongshu"],
-        minors: [
-            commonMinor("xiaohongshu", ["xiaohongshu"]),
-            profile("xiaohongshu", "activity", "角色浏览互动", ["xiaohongshu", "activity"]),
-            profile("xiaohongshu", "reaction", "用户笔记反应", ["xiaohongshu", "reaction"]),
-            profile("xiaohongshu", "comment", "评论回复", ["xiaohongshu", "comment"]),
-            profile("xiaohongshu", "mention", "@提及回复", ["xiaohongshu", "mention"]),
-        ],
-    },
-    { id: "story", label: "剧情", tags: ["story"], minors: [commonMinor("story", ["story"])] },
-    { id: "vn", label: "漫卷", tags: ["vn"], minors: [commonMinor("vn", ["vn"])] },
     { id: "calendar", label: "日历", tags: ["calendar"], minors: [commonMinor("calendar", ["calendar"])] },
-    { id: "adventure", label: "冒险", tags: ["adventure"], minors: [commonMinor("adventure", ["adventure"])] },
-    { id: "game", label: "游戏", tags: ["game"], minors: [commonMinor("game", ["game"])] },
     { id: "add_friend", label: "加好友", tags: ["add_friend"], minors: [commonMinor("add_friend", ["add_friend"])] },
     {
         id: "checkphone",
@@ -179,27 +161,6 @@ export const CONTENT_SCOPE_TAG_GROUPS: TagGroupProfile[] = [
             profile("reading", "discuss", "讨论", ["reading", "discuss"]),
         ],
     },
-    {
-        id: "interview_magazine",
-        label: "访谈",
-        tags: ["interview_magazine"],
-        minors: [
-            commonMinor("interview_magazine", ["interview_magazine"]),
-            profile("interview_magazine", "answer", "角色回答", ["interview_magazine", "answer"]),
-            profile("interview_magazine", "article", "成刊", ["interview_magazine", "article"]),
-        ],
-    },
-    {
-        id: "cocreate",
-        label: "共创",
-        tags: ["cocreate"],
-        minors: [
-            commonMinor("cocreate", ["cocreate"]),
-            profile("cocreate", "write", "正文创作", ["cocreate", "write"]),
-            profile("cocreate", "discuss", "讨论", ["cocreate", "discuss"]),
-            profile("cocreate", "action", "可执行动作", ["cocreate", "action"]),
-        ],
-    },
 ];
 
 export const CONTENT_SCOPE_TAG_PROFILES: TagProfile[] = [
@@ -218,13 +179,8 @@ const LEGACY_TAG_MIGRATIONS = new Map<string, string[]>([
     [JSON.stringify(["朋友圈", "NPC回复"]), ["moments", "npc_reply"]],
     [JSON.stringify(["diary", "entries_generate"]), ["diary", "entries"]],
     [JSON.stringify(["diary", "notewall_generate"]), ["diary", "notewall"]],
-    [JSON.stringify(["xiaohongshu", "character_activity"]), ["xiaohongshu", "activity"]],
-    [JSON.stringify(["xiaohongshu", "user_post_reaction"]), ["xiaohongshu", "reaction"]],
-    [JSON.stringify(["xiaohongshu", "comment_reply"]), ["xiaohongshu", "comment"]],
-    [JSON.stringify(["xiaohongshu", "mention_reply"]), ["xiaohongshu", "mention"]],
     [JSON.stringify(["dwelling", "layout_full"]), ["dwelling", "full"]],
     [JSON.stringify(["dwelling", "layout_items"]), ["dwelling", "items"]],
-    [JSON.stringify(["interview_magazine", "character_answer"]), ["interview_magazine", "answer"]],
 ]);
 
 export function normalizePromptScopeTags(tags: unknown): string[] | undefined {

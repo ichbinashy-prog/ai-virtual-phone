@@ -28,8 +28,6 @@ import {
 
 const TYPE_LABELS: Record<string, string> = {
   market_app: "市场APP",
-  game: "游戏",
-  game_comment: "游戏评论",
   online_doc: "联机云内容",
   online_room: "联机房间",
 };

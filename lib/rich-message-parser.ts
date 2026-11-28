@@ -104,59 +104,6 @@ const RICH_PATTERNS: {
         }),
     },
     {
-        // [代付请求:总金额:商品名/详情/价格/数量; 商品名/详情/价格/数量]
-        regex: /\[代付请求[：:](\d+(?:\.\d+)?)[：:]([^\]]+)\]/,
-        build: (m) => ({
-            content: "",
-            mediaType: "payment_request" as const,
-            mediaData: {
-                amount: parseFloat(m[1]),
-                paymentRequestAmountLabel: m[1],
-                paymentRequestItemsText: m[2].trim(),
-                label: "代付请求",
-                status: "pending" as const,
-                paymentRequestedAt: new Date().toISOString(),
-            },
-        }),
-    },
-    {
-        // 群聊赠礼：[礼物:商品名:收礼人]，兼容旧格式：[礼物:商品名:送给收礼人]
-        regex: new RegExp(`\\[礼物${C}([^\\]：:]+)${C}(?:送给)?([^\\]]+)\\]`),
-        build: (m) => {
-            const giftName = m[1].trim();
-            return {
-                content: "",
-                mediaType: "gift" as const,
-                mediaData: {
-                    giftName,
-                    label: giftName,
-                    recipientName: m[2].trim(),
-                    giftMerchantLabel: "角色赠礼",
-                    giftPriceLabel: "心意礼物",
-                    giftSentAt: new Date().toISOString(),
-                },
-            };
-        },
-    },
-    {
-        // 私聊赠礼：[礼物:商品名]
-        regex: new RegExp(`\\[礼物${C}([^\\]]+)\\]`),
-        build: (m) => {
-            const giftName = m[1].trim();
-            return {
-                content: "",
-                mediaType: "gift" as const,
-                mediaData: {
-                    giftName,
-                    label: giftName,
-                    giftMerchantLabel: "角色赠礼",
-                    giftPriceLabel: "心意礼物",
-                    giftSentAt: new Date().toISOString(),
-                },
-            };
-        },
-    },
-    {
         // 推荐联系人名片：[名片:角色名]。名字在渲染时按推荐人同世界实时解析，
         // 查无此人也放行成卡——点击后可现场生成该角色档案（幻觉转建档）。
         regex: new RegExp(`\\[名片${C}([^\\]]+)\\]`),
@@ -298,14 +245,6 @@ build: (m) => ({
         regex: /\[([^\]]+)(?:拒收|退回)了([^\]]+)的转账\]/,
         build: (m) => ({ content: "", mediaType: "decline_transfer" as const, mediaData: { claimer: m[1]?.trim(), owner: m[2]?.trim() } }),
     },
-    {
-        regex: /\[([^\]]+)(?:接受|同意|支付|代付)了([^\]]+)的代付\]/,
-        build: (m) => ({ content: "", mediaType: "accept_payment_request" as const, mediaData: { claimer: m[1]?.trim(), owner: m[2]?.trim() } }),
-    },
-    {
-        regex: /\[([^\]]+)(?:拒绝|拒收|退回)了([^\]]+)的代付\]/,
-        build: (m) => ({ content: "", mediaType: "decline_payment_request" as const, mediaData: { claimer: m[1]?.trim(), owner: m[2]?.trim() } }),
-    },
     // 群管理操作（权限在 processGroupParts 校验，无权限的标签直接丢弃）
     {
         regex: /\[([^\]]+?)将群主转让给了?([^\]]+?)\]/,
@@ -375,14 +314,6 @@ build: (m) => ({
     {
         regex: /\[拒收转账\]/,
         build: () => ({ content: "", mediaType: "decline_transfer" as const }),
-    },
-    {
-        regex: /\[接受代付\]/,
-        build: () => ({ content: "", mediaType: "accept_payment_request" as const }),
-    },
-    {
-        regex: /\[拒绝代付\]/,
-        build: () => ({ content: "", mediaType: "decline_payment_request" as const }),
     },
 ];
 

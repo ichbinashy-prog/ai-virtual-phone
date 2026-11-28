@@ -384,7 +384,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
 
         // Filter out non-chat action types
         const chatParts = parts.filter(p =>
-            !p.mediaType || !["voice_call", "video_call", "poke", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request"].includes(p.mediaType)
+            !p.mediaType || !["voice_call", "video_call", "poke", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer"].includes(p.mediaType)
         );
 
         if (chatParts.length === 0 && (statusPanel || innerMonologue)) {

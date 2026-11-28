@@ -7,9 +7,9 @@ import { encodeSupabaseFilter, formatSupabaseRestError, getSupabaseServerConfig,
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
 
 // 内容管理：举报提交（登录用户）+ 举报处置/下架/封号（管理员）。
-// 覆盖应用市场 APP、游戏大厅游戏与评论、联机云文档、联机房间。
+// 覆盖应用市场 APP、联机云文档、联机房间。
 
-const CONTENT_TYPES = new Set(["market_app", "game", "game_comment", "online_doc", "online_room"]);
+const CONTENT_TYPES = new Set(["market_app", "online_doc", "online_room"]);
 const MAX_PENDING_PER_REPORTER = 20;
 
 type ReportRow = {
@@ -78,35 +78,6 @@ async function resolveOnlineContentInfo(contentType: string, contentId: string):
   return null;
 }
 
-/** 软删除游戏评论及其全部楼中楼回复，返回删除条数。 */
-async function takedownGameComment(commentId: string): Promise<number> {
-  const found = await supabaseRestFetch<{ id: string; game_id: string }[]>(
-    `game_hall_comments?id=eq.${encodeSupabaseFilter(commentId)}&deleted_at=is.null&select=id,game_id&limit=1`,
-  );
-  const comment = found.ok ? found.data[0] : null;
-  if (!comment) return 0;
-  const all = await supabaseRestFetch<{ id: string; parent_id: string | null }[]>(
-    `game_hall_comments?game_id=eq.${encodeSupabaseFilter(comment.game_id)}&deleted_at=is.null&select=id,parent_id&limit=1000`,
-  );
-  const rows = all.ok ? all.data : [];
-  const childrenOf = new Map<string, string[]>();
-  for (const row of rows) {
-    if (!row.parent_id) continue;
-    const list = childrenOf.get(row.parent_id) ?? [];
-    list.push(row.id);
-    childrenOf.set(row.parent_id, list);
-  }
-  const deleteIds = [commentId];
-  for (let i = 0; i < deleteIds.length; i += 1) {
-    for (const child of childrenOf.get(deleteIds[i]) ?? []) deleteIds.push(child);
-  }
-  await supabaseRestFetch(
-    `game_hall_comments?id=in.(${deleteIds.map(encodeSupabaseFilter).join(",")})`,
-    { method: "PATCH", body: JSON.stringify({ deleted_at: new Date().toISOString() }) },
-  );
-  return deleteIds.length;
-}
-
 /** 按内容类型执行下架，返回处理说明。 */
 async function takedownContent(contentType: string, contentId: string): Promise<string> {
   const now = new Date().toISOString();
@@ -115,16 +86,6 @@ async function takedownContent(contentType: string, contentId: string): Promise<
       method: "PATCH", body: JSON.stringify({ deleted_at: now, updated_at: now }),
     });
     return "已下架市场应用";
-  }
-  if (contentType === "game") {
-    await supabaseRestFetch(`game_hall_games?id=eq.${encodeSupabaseFilter(contentId)}`, {
-      method: "PATCH", body: JSON.stringify({ deleted_at: now, updated_at: now }),
-    });
-    return "已下架游戏";
-  }
-  if (contentType === "game_comment") {
-    const count = await takedownGameComment(contentId);
-    return count > 0 ? `已删除评论（含 ${count - 1} 条回复）` : "评论已不存在";
   }
   if (contentType === "online_doc") {
     await supabaseRestFetch(`online_cloud_docs?id=eq.${encodeSupabaseFilter(contentId)}`, {

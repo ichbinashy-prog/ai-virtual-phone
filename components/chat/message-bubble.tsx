@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
-import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
 import { ChatMessage, createOrGetSession, updateMessageMediaStatus, updateMessageMediaData } from "@/lib/chat-storage";
 import { resolveContactCard } from "@/lib/contact-card";
 import { loadCharacters } from "@/lib/character-storage";
@@ -21,13 +20,11 @@ import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkBreaks from "remark-breaks";
 import { createPortal } from "react-dom";
-import { Blocks, Maximize2, ReceiptText } from "lucide-react";
+import { Blocks, Maximize2 } from "lucide-react";
 import { retryChatGeneratedImage } from "@/lib/generated-image-retry";
 import { hasCharacterReferenceImage } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { ScanPayCard } from "@/components/chat/scan-pay-card";
-import { payWithWalletBalance } from "@/lib/wallet-storage";
-import { formatShoppingPaymentRequestHistory } from "@/lib/shopping-payment-request";
 import { toCustomAppIconId } from "@/lib/custom-app-types";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import { CHAT_PLUGIN_SLOTS_CHANGED_EVENT, getChatPluginRuntime } from "@/lib/chat-plugin-runtime";
@@ -94,12 +91,8 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
             return <RedPacketBubble msg={msg} charName={charName} userName={userName} groupSize={groupSize} onShowDetail={onShowDetail} />;
         case "transfer":
             return <TransferBubble msg={msg} charName={charName} userName={userName} onShowDetail={onShowDetail} />;
-        case "gift":
-            return <GiftBubble msg={msg} />;
         case "contact_card":
             return <ContactCardBubble msg={msg} characterId={characterId} />;
-        case "payment_request":
-            return <PaymentRequestBubble msg={msg} charName={charName} userName={userName} onShowDetail={onShowDetail} />;
         case "app_card":
             return <AppCardBubble msg={msg} characterId={characterId} characterName={msg.senderName || charName} />;
         case "image":
@@ -118,8 +111,6 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
             return <MusicShareBubble msg={msg} onPlay={onMusicPlay} />;
         case "media_file":
             return <MediaFileBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
-        case "xiaohongshu_note_share":
-            return <XiaohongshuShareBubble msg={msg} />;
         case "audio":
             return <VoiceMessageBubble msg={msg} characterId={characterId} onUpdate={onUpdate} defaultTranslationExpanded={defaultTranslationExpanded} />;
         default: {
@@ -735,49 +726,6 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
     );
 }
 
-// ── Payment Request ─────────────────────────────
-
-function PaymentRequestBubble({ msg, charName, userName, onShowDetail }: {
-    msg: ChatMessage; charName?: string; userName?: string;
-    onShowDetail?: (msg: ChatMessage) => void;
-}) {
-    const d = msg.mediaData;
-    const status = d?.status;
-    const isPaid = status === "paid";
-    const isDeclined = status === "declined";
-    const requester = msg.role === "user" ? (userName || "你") : (msg.senderName || charName || "对方");
-    const amount = typeof d?.amount === "number" ? d.amount.toFixed(2) : d?.paymentRequestAmountLabel || "0.00";
-    const itemsText = d?.paymentRequestItemsText || (d?.paymentRequestItems || [])
-        .map(item => `${item.title}/${item.detail}/${item.priceLabel}/${item.quantityLabel}`)
-        .join("; ");
-    const statusText = isPaid ? "已代付" : isDeclined ? "已拒绝" : "待代付";
-
-    return (
-        <div
-            className="chat-payment-request-card w-[248px] rounded-xl overflow-hidden cursor-pointer"
-            onClick={() => onShowDetail?.(msg)}
-        >
-            <div className={`chat-payment-request-body p-4 flex items-start gap-3 ${isDeclined ? "bg-declined-gradient" : isPaid ? "bg-opened-gradient" : "bg-transfer-gradient"}`}>
-                <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center shrink-0 text-white">
-                    <ReceiptText size={22} strokeWidth={2.2} />
-                </div>
-                <div className="flex-1 min-w-0">
-                    <div className="text-white ts-12 ui-text-white-85">{requester}发起代付请求</div>
-                    <div className="text-white ts-24 font-bold mt-1">¥{amount}</div>
-                    <div className="ts-12 mt-1 ui-text-white-85 line-clamp-2">{itemsText || "商品订单"}</div>
-                </div>
-            </div>
-            <div
-                className="ui-media-footer px-4 py-2 ts-12 flex justify-between items-center"
-                {...(isDeclined ? { "data-status": "declined" } : {})}
-            >
-                <span>代付请求</span>
-                <span>{statusText}</span>
-            </div>
-        </div>
-    );
-}
-
 // ── Custom App Card ─────────────────────────────
 
 function AppCardBubble({ msg, characterId, characterName }: { msg: ChatMessage; characterId?: string; characterName?: string }) {
@@ -1089,83 +1037,6 @@ function CharAvatarFallbackInline({ name }: { name: string }) {
     return (
         <div className="chat-contact-card-avatar-fallback">
             {(name || "?").slice(0, 1)}
-        </div>
-    );
-}
-
-// ── Gift ─────────────────────────────
-
-function GiftBubble({ msg }: { msg: ChatMessage }) {
-    const d = msg.mediaData;
-    const title = d?.giftName || d?.label || "礼物";
-    const recipient = d?.recipientName;
-    const merchant = d?.giftMerchantLabel || "购物订单";
-    const serial = (d?.shoppingGiftId || d?.giftOrderId || msg.id || "gift")
-        .replace(/[^a-z0-9]/gi, "")
-        .slice(-6)
-        .toUpperCase() || "GIFT01";
-    const sentLabel = d?.giftSentAt
-        ? new Date(d.giftSentAt).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
-        : "";
-
-    return (
-        <div
-            className="chat-gift-card w-[248px] rounded-none"
-        >
-            <div
-                className="chat-gift-card-body relative min-h-[338px] px-5 py-5"
-            >
-                <div className="relative z-[1] min-h-[298px] flex flex-col">
-                    <div className="chat-gift-card-header flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                            <div className="chat-gift-card-kicker ts-11 uppercase font-semibold tracking-normal text-[var(--c-icon)]">Gift Card</div>
-                            <div className="chat-gift-card-source ts-12 text-[var(--c-text)] mt-1 truncate">{merchant}</div>
-                        </div>
-                        <div className="chat-gift-card-status ts-11 font-semibold px-2 py-1 shrink-0">
-                            已送出
-                        </div>
-                    </div>
-
-                    <div className="chat-gift-card-divider my-4 h-px" />
-
-                    <div className="chat-gift-card-main min-h-[86px]">
-                        <div className="min-w-0 flex-1">
-                            <div className="chat-gift-card-label ts-10 uppercase font-semibold text-[var(--c-icon)]">Selected Gift</div>
-                            <div className="chat-gift-card-title ts-24 font-semibold text-[var(--c-text-title)] leading-[1.12] break-words mt-1">
-                                {title}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="chat-gift-card-grid mt-5 grid grid-cols-2 gap-x-4 gap-y-3">
-                        {recipient && (
-                            <GiftInfoCell label="收礼人" value={recipient} strong />
-                        )}
-                        <GiftInfoCell label="编号" value={`G-${serial}`} />
-                        <GiftInfoCell label="来源" value={merchant} />
-                        <GiftInfoCell label="礼物值" value={d?.giftPriceLabel || "心意礼物"} />
-                        {sentLabel && <GiftInfoCell label="送出" value={sentLabel} />}
-                    </div>
-
-                    <div className="flex-1" />
-
-                    <div className="chat-gift-card-footer mt-5 pt-3 flex items-center justify-between gap-3">
-                        <div className="ts-10 uppercase font-semibold text-[var(--c-icon)]">Gift Certificate</div>
-                        <div className="chat-gift-card-brand ts-10 font-semibold text-[var(--c-icon)]">AI PHONE</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-function GiftInfoCell({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-    return (
-        <div className="chat-gift-card-cell min-w-0">
-            <div className="chat-gift-card-cell-label ts-10 text-[var(--c-icon)]">{label}</div>
-            <div className={`chat-gift-card-cell-value ts-12 mt-1 leading-snug truncate ${strong ? "font-semibold text-[var(--c-text-title)]" : "text-[var(--c-text)]"}`}>
-                {value}
-            </div>
         </div>
     );
 }
@@ -1624,9 +1495,7 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
     const d = msg.mediaData;
     const isRedPacket = msg.mediaType === "red_packet";
     const isTransfer = msg.mediaType === "transfer";
-    const isPaymentRequest = msg.mediaType === "payment_request";
-    const [paymentError, setPaymentError] = useState("");
-    if (!isRedPacket && !isTransfer && !isPaymentRequest) return null;
+    if (!isRedPacket && !isTransfer) return null;
 
     const isFromUser = msg.role === "user";
     const senderDisplay = isFromUser ? userName : (d?.senderName || msg.senderName || "对方");
@@ -1640,17 +1509,14 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
     const userShare = claimedAmounts[userName];
     const isDeclined = d?.status === "declined";
     const isReceived = d?.status === "received";
-    const isPaid = d?.status === "paid";
 
     // ── Transfer state ──
     const isRecipient = !d?.recipientName || d.recipientName === userName;
     const transferDone = isReceived || isDeclined;
-    const paymentDone = isPaid || isDeclined || d?.status === "canceled";
 
     // Can user act?
     const canClaimRedPacket = isRedPacket && !isFromUser && !allClaimed && !isDeclined && !alreadyClaimed;
     const canActTransfer = isTransfer && !isFromUser && !transferDone && isRecipient;
-    const canActPaymentRequest = isPaymentRequest && !isFromUser && !paymentDone;
 
     // 拼手气：随机分配（二倍均值法）
     const calcShare = (): number => {
@@ -1693,53 +1559,8 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
         onAccept({ ...msg, mediaData: updatedData }, `${userName}拒收了${senderDisplay}的转账`, "decline_transfer");
     };
 
-    const handlePaymentRequestAccept = () => {
-        const amount = Number(d?.amount ?? d?.paymentRequestAmountLabel ?? 0);
-        const safeAmount = Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
-        if (safeAmount <= 0) {
-            setPaymentError("金额无效，无法代付。");
-            return;
-        }
-        const result = payWithWalletBalance({
-            amount: safeAmount,
-            title: "代付",
-            detail: formatShoppingPaymentRequestHistory({
-                amount: safeAmount,
-                amountLabel: d?.paymentRequestAmountLabel,
-                items: d?.paymentRequestItems,
-                itemsText: d?.paymentRequestItemsText,
-            }),
-            category: "代付",
-            relatedOrderId: d?.shoppingOrderId,
-        });
-        if (!result.ok || !result.transaction) {
-            setPaymentError(result.error ?? "余额不足，无法代付。");
-            return;
-        }
-        const updatedData = {
-            ...d,
-            status: "paid" as const,
-            paymentResolvedAt: new Date().toISOString(),
-            paymentPayerName: userName,
-            paymentWalletTransactionId: result.transaction.id,
-        };
-        updateMessageMediaData(msg.id, updatedData);
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}接受了${senderDisplay}的代付请求`, "accept_payment_request");
-    };
-
-    const handlePaymentRequestDecline = () => {
-        const updatedData = {
-            ...d,
-            status: "declined" as const,
-            paymentResolvedAt: new Date().toISOString(),
-            paymentPayerName: userName,
-        };
-        updateMessageMediaData(msg.id, updatedData);
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}拒绝了${senderDisplay}的代付请求`, "decline_payment_request");
-    };
-
     // Gradient class
-    const gradientClass = isRedPacket ? "bg-redpacket-gradient" : isTransfer ? "bg-transfer-gradient" : "bg-transfer-gradient";
+    const gradientClass = isRedPacket ? "bg-redpacket-gradient" : "bg-transfer-gradient";
 
     // Status label
     let statusText = "";
@@ -1748,35 +1569,26 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
         else if (alreadyClaimed && userShare != null) statusText = `你领取了 ¥${userShare.toFixed(2)}`;
         else if (allClaimed) statusText = "红包已领完";
         else if (isFromUser) statusText = "你发出的红包";
-    } else {
-        if (isTransfer) {
-            if (isReceived) statusText = "已收款";
-            else if (isDeclined) statusText = "已退回";
-            else if (isFromUser) statusText = "你发出的转账";
-            else if (!isRecipient) statusText = `转给 ${d?.recipientName}`;
-        } else if (isPaymentRequest) {
-            if (isPaid) statusText = "已代付";
-            else if (isDeclined) statusText = "已拒绝";
-            else if (isFromUser) statusText = "你发出的代付请求";
-        }
+    } else if (isTransfer) {
+        if (isReceived) statusText = "已收款";
+        else if (isDeclined) statusText = "已退回";
+        else if (isFromUser) statusText = "你发出的转账";
+        else if (!isRecipient) statusText = `转给 ${d?.recipientName}`;
     }
 
-    const paymentItemsText = d?.paymentRequestItemsText || (d?.paymentRequestItems || [])
-        .map(item => `${item.title}/${item.detail}/${item.priceLabel}/${item.quantityLabel}`)
-        .join("; ");
     const modalAmountText = typeof d?.amount === "number" && Number.isFinite(d.amount)
         ? d.amount.toFixed(2)
-        : String(d?.paymentRequestAmountLabel || "0.00");
+        : "0.00";
 
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div className="media-modal" onClick={(e) => e.stopPropagation()}>
                 {/* Header with gradient */}
                 <div className={`media-modal-header ${gradientClass}`}>
-                    <div className="media-modal-emoji">{isRedPacket ? "🧧" : isTransfer ? "💰" : "🧾"}</div>
+                    <div className="media-modal-emoji">{isRedPacket ? "🧧" : "💰"}</div>
                     <div className="media-modal-amount">¥{modalAmountText}</div>
                     <div className="media-modal-label">
-                        {isRedPacket ? (d?.label || "恭喜发财，大吉大利") : isTransfer ? (d?.label || "转账") : "代付请求"}
+                        {isRedPacket ? (d?.label || "恭喜发财，大吉大利") : (d?.label || "转账")}
                     </div>
                     <div className="media-modal-sub">来自 {senderDisplay}</div>
                     {isTransfer && d?.recipientName && (
@@ -1789,15 +1601,6 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
 
                 {/* Body */}
                 <div className="media-modal-body">
-                    {isPaymentRequest && paymentItemsText ? (
-                        <div className="media-modal-list">
-                            <div className="media-modal-list-row" style={{ alignItems: "flex-start", gap: 12 }}>
-                                <span style={{ whiteSpace: "normal", lineHeight: 1.5 }}>{paymentItemsText}</span>
-                            </div>
-                        </div>
-                    ) : null}
-                    {paymentError ? <div className="media-modal-status" style={{ color: "#b91c1c" }}>{paymentError}</div> : null}
-
                     {/* Claimed list for red packet */}
                     {isRedPacket && claimedBy.length > 0 && (
                         <div className="media-modal-list">
@@ -1820,11 +1623,6 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
                         <div className="media-modal-actions">
                             <button onClick={handleTransferAccept} className="ui-btn ui-btn-transfer">收款</button>
                             <button onClick={handleTransferDecline} className="ui-btn ui-btn-outline">退回</button>
-                        </div>
-                    ) : canActPaymentRequest ? (
-                        <div className="media-modal-actions">
-                            <button onClick={handlePaymentRequestAccept} className="ui-btn ui-btn-transfer">帮TA代付</button>
-                            <button onClick={handlePaymentRequestDecline} className="ui-btn ui-btn-outline">拒绝</button>
                         </div>
                     ) : statusText ? (
                         <div className="media-modal-status">{statusText}</div>
@@ -2195,62 +1993,6 @@ function MusicShareBubble({ msg, onPlay }: { msg: ChatMessage; onPlay?: (title: 
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
                 <span>音乐</span>
             </div>
-        </div>
-    );
-}
-
-// ── Xiaohongshu Share Bubble ──────────────────────────
-
-function XiaohongshuShareBubble({ msg }: { msg: ChatMessage }) {
-    const data = msg.mediaData;
-    const title = data?.xiaohongshuTitle || "小红书帖子";
-    const author = data?.xiaohongshuAuthor || "小红书用户";
-    const body = data?.xiaohongshuBody || "";
-    const description = data?.xiaohongshuDescription || "";
-    const tags = data?.xiaohongshuTags || [];
-    const coverIcon = data?.xiaohongshuCoverIcon || (data?.xiaohongshuNoteType === "video" ? "▶" : "小");
-    const [imageUrl, setImageUrl] = useState<string>("");
-
-    useEffect(() => {
-        let cancelled = false;
-        const assetId = data?.xiaohongshuImageAssetId;
-        if (!assetId) {
-            setImageUrl("");
-            return;
-        }
-        getChatImageFromIndexedDB(assetId)
-            .then((url) => {
-                if (!cancelled) setImageUrl(url || "");
-            })
-            .catch(() => {
-                if (!cancelled) setImageUrl("");
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [data?.xiaohongshuImageAssetId]);
-
-    return (
-        <div className="chat-xhs-share-card">
-            <div className="chat-xhs-share-head">
-                <span className="chat-xhs-share-mark">RED</span>
-                <span>{data?.xiaohongshuNoteType === "video" ? "视频帖子" : "小红书帖子"}</span>
-            </div>
-            <div className="chat-xhs-share-body">
-                <div className={`chat-xhs-share-cover chat-xhs-share-cover--${data?.xiaohongshuTone || "blush"}`}>
-                    {imageUrl ? <img src={imageUrl} alt="" /> : <span>{coverIcon}</span>}
-                </div>
-                <div className="chat-xhs-share-info">
-                    <div className="chat-xhs-share-title">{title}</div>
-                    <div className="chat-xhs-share-author">{author}</div>
-                    <div className="chat-xhs-share-desc">{description || body}</div>
-                </div>
-            </div>
-            {tags.length > 0 ? (
-                <div className="chat-xhs-share-tags">
-                    {tags.slice(0, 3).map(tag => <span key={tag}>#{tag}</span>)}
-                </div>
-            ) : null}
         </div>
     );
 }

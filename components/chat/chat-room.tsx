@@ -41,7 +41,6 @@ import { VoiceCallScreen } from "./voice-call-screen";
 import { VideoCallScreen } from "./video-call-screen";
 import { GroupCallScreen } from "./group-call-screen";
 import { TransferTargetModal } from "./transfer-target-modal";
-import { GiftPickerModal } from "./gift-picker-modal";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { deleteWeixinCloudMessagesFromCloud, emitWeixinSyncToast, syncAllWeixinBotRuntimesToCloud } from "@/lib/weixin-cloud-sync";
 import { loadBindingConfig, loadPresets, loadRegexes, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
@@ -53,7 +52,7 @@ import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismi
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Languages, Loader2, MoreHorizontal, X } from "lucide-react";
 import { setDebugChatState } from "@/lib/debug-store";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -65,8 +64,6 @@ import { formatChatUiTime } from "@/lib/chat-time";
 import { parseActionTags } from "@/lib/action-parser";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
 import { creditWalletBalance, payWithWalletBalance } from "@/lib/wallet-storage";
-import { loadDeliveredShoppingGifts, type ShoppingGiftCandidate } from "@/lib/shopping-gift-utils";
-import { settleShoppingPaymentRequest } from "@/lib/shopping-payment-request";
 import type { RegexConfig } from "@/lib/settings-types";
 import { MacroEngine } from "@/lib/macro-engine";
 import {
@@ -98,7 +95,7 @@ function isCallSysMsg(msg: ChatMessage): boolean {
     return CALL_SYS_RE.test(msg.content);
 }
 /** Returns the effective UI role: call messages render as "system" regardless of stored role */
-const ACTION_MEDIA_TYPES = new Set(["poke", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request", "group_admin_notice"]);
+const ACTION_MEDIA_TYPES = new Set(["poke", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "group_admin_notice"]);
 // 拍一拍/群管理通知/通话留痕渲染成灰色系统小字，没有 💭 面板入口——
 // 状态栏/内心独白/状态值挂上去会被显示层吞掉，挂载时必须跳过它们
 function canCarryFoldedPanel(part: { content?: string; mediaType?: ChatMessage["mediaType"] }): boolean {
@@ -177,13 +174,10 @@ const CHAT_VISUAL_MEDIA_TYPES = new Set([
     "dice",
     "red_packet",
     "transfer",
-    "payment_request",
-    "gift",
     "contact_card",
     "image",
     "location",
     "music_share",
-    "xiaohongshu_note_share",
     "app_card",
     "audio",
     "video",
@@ -225,13 +219,10 @@ const CHAT_MEDIA_BUBBLE_TYPES = new Set([
     "dice",
     "red_packet",
     "transfer",
-    "payment_request",
-    "gift",
     "contact_card",
     "image",
     "location",
     "music_share",
-    "xiaohongshu_note_share",
     "app_card",
     "media_file",
 ]);
@@ -488,7 +479,7 @@ type PendingMessageJump = {
 };
 
 const TRANSIENT_MESSAGE_PREFIX = "ui-transient-";
-type RichModalKind = "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction";
+type RichModalKind = "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "system_instruction";
 type ChatTextInputHandle = {
     appendText: (text: string, options?: { focus?: boolean }) => void;
     clear: () => void;
@@ -804,7 +795,6 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /></svg>, label: "语音通话", onClick: onStartVoiceCall },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>, label: "红包", onClick: () => onOpenRichModal("red_packet") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><text x="12" y="16" textAnchor="middle" fontSize="12" fill="var(--c-text)" stroke="none">¥</text></svg>, label: "转账", onClick: () => onOpenRichModal(isGroup ? "transfer_target" : "transfer") },
-        { icon: <Gift size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "礼物", onClick: () => onOpenRichModal("gift") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>, label: "位置", onClick: () => onOpenRichModal("location") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" /></svg>, label: "语音条", onClick: () => onOpenRichModal("voice_msg") },
         ...customPlusActions.map(action => ({
@@ -1884,9 +1874,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 part.mediaType === "accept_red_packet" ||
                 part.mediaType === "decline_red_packet" ||
                 part.mediaType === "accept_transfer" ||
-                part.mediaType === "decline_transfer" ||
-                part.mediaType === "accept_payment_request" ||
-                part.mediaType === "decline_payment_request"
+                part.mediaType === "decline_transfer"
             ) {
                 return [];
             }
@@ -1927,11 +1915,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             window.removeEventListener("settings-presets-updated", refreshRegexes);
         };
     }, []);
-
-    const availableShoppingGifts = useMemo(
-        () => loadDeliveredShoppingGifts(),
-        [messages],
-    );
 
     useEffect(() => {
         setUserIdentity(resolveUserIdentity(session.contactId, "chat"));
@@ -2357,15 +2340,13 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 
     const handleAIMediaAction = (actionType: string, charN: string, userN: string) => {
         // Find the target message in current messages (most recent matching user message with pending status)
-        const targetMediaType = actionType.includes("payment_request")
-            ? "payment_request"
-            : actionType.includes("red_packet") ? "red_packet" : "transfer";
+        const targetMediaType = actionType.includes("red_packet") ? "red_packet" : "transfer";
         const targetMsg = [...messages].reverse().find(
             m => m.role === "user" && m.mediaType === targetMediaType && m.mediaData?.status === "pending"
         );
         if (!targetMsg) return;
 
-        let newStatus: "opened" | "received" | "declined" | "paid";
+        let newStatus: "opened" | "received" | "declined";
         let sysText: string;
         let rawResponseText: string;
         if (actionType === "accept_red_packet") {
@@ -2382,28 +2363,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             newStatus = "received";
             sysText = `${charN}领取了${userN}的转账`;
             rawResponseText = `[${charN}领取了${userN}的转账]`;
-        } else if (actionType === "accept_payment_request") {
-            newStatus = "paid";
-            sysText = `${charN}接受了${userN}的代付请求`;
-            rawResponseText = `[${charN}接受了${userN}的代付]`;
-            settleShoppingPaymentRequest({
-                orderId: targetMsg.mediaData?.shoppingOrderId,
-                requestId: targetMsg.mediaData?.paymentRequestId,
-                accepted: true,
-                payerCharacterId: session.contactId,
-                payerCharacterName: charN,
-            });
-        } else if (actionType === "decline_payment_request") {
-            newStatus = "declined";
-            sysText = `${charN}拒绝了${userN}的代付请求`;
-            rawResponseText = `[${charN}拒绝了${userN}的代付]`;
-            settleShoppingPaymentRequest({
-                orderId: targetMsg.mediaData?.shoppingOrderId,
-                requestId: targetMsg.mediaData?.paymentRequestId,
-                accepted: false,
-                payerCharacterId: session.contactId,
-                payerCharacterName: charN,
-            });
         } else {
             newStatus = "declined";
             sysText = `${charN}拒收了${userN}的转账`;
@@ -2414,11 +2373,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const updatedMediaData = {
             ...(refundReason ? refundOutgoingMoneyMessage(targetMsg, refundReason) : targetMsg.mediaData),
             status: newStatus,
-            ...(targetMediaType === "payment_request" ? {
-                paymentResolvedAt: new Date().toISOString(),
-                paymentPayerId: session.contactId,
-                paymentPayerName: charN,
-            } : {}),
         };
         updateMessageMediaData(targetMsg.id, updatedMediaData);
         setMessages(prev => prev.map(m =>
@@ -2555,53 +2509,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         setMessages(prev => [...prev, sysMsg]);
     };
 
-    const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string) => {
-        const freshMessages = loadChatMessages(session.id);
-        const targetMsg = [...freshMessages].reverse().find(m => {
-            if (m.mediaType !== "payment_request" || m.mediaData?.status !== "pending") return false;
-            if (!ownerName) return true;
-            const sender = m.mediaData?.paymentRequesterName || m.mediaData?.senderName || getMsgSender(m);
-            return sender === ownerName;
-        });
-        if (!targetMsg) return;
-        const owner = ownerName || targetMsg.mediaData?.paymentRequesterName || targetMsg.mediaData?.senderName || getMsgSender(targetMsg);
-        const ownerDisplay = owner === (userIdentity?.name) ? "你" : owner;
-        const isAccept = action === "accept";
-        const updatedData = {
-            ...targetMsg.mediaData,
-            status: isAccept ? "paid" as const : "declined" as const,
-            paymentResolvedAt: new Date().toISOString(),
-            paymentPayerName: claimerName,
-        };
-        if (targetMsg.role === "user") {
-            settleShoppingPaymentRequest({
-                orderId: targetMsg.mediaData?.shoppingOrderId,
-                requestId: targetMsg.mediaData?.paymentRequestId,
-                accepted: isAccept,
-                payerCharacterName: claimerName,
-            });
-        }
-        updateMessageMediaData(targetMsg.id, updatedData);
-        setMessages(prev => prev.map(m => m.id === targetMsg.id ? { ...m, mediaData: updatedData } : m));
-        const sysText = isAccept
-            ? `${claimerName}接受了${ownerDisplay}的代付请求`
-            : `${claimerName}拒绝了${ownerDisplay}的代付请求`;
-        const sysMsg = pushChatMessage({
-            sessionId: session.id,
-            role: "assistant",
-            content: sysText,
-            mediaType: isAccept ? "accept_payment_request" : "decline_payment_request",
-            mediaData: { claimer: claimerName, owner: ownerDisplay },
-            senderName: claimerName,
-            ...buildAssistantActionEditMeta(
-                isAccept
-                    ? `[${claimerName}接受了${ownerDisplay}的代付]`
-                    : `[${claimerName}拒绝了${ownerDisplay}的代付]`
-            ),
-        });
-        setMessages(prev => [...prev, sysMsg]);
-    };
-
     // Group admin action from AI output: validate permission + apply.
     // Returns display fields, or null when the tag must be silently dropped.
     const applyAIGroupAdminAction = (actorCharacterId: string, data: ChatMessage["mediaData"]) => {
@@ -2714,20 +2621,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
                     handleGroupTransferAction("decline", claimer, owner);
-                    continue;
-                }
-                if (part.mediaType === "accept_payment_request") {
-                    throwIfGenerationStopped(guard);
-                    const claimer = part.mediaData?.claimer || r.characterName;
-                    const owner = part.mediaData?.owner;
-                    handleGroupPaymentRequestAction("accept", claimer, owner);
-                    continue;
-                }
-                if (part.mediaType === "decline_payment_request") {
-                    throwIfGenerationStopped(guard);
-                    const claimer = part.mediaData?.claimer || r.characterName;
-                    const owner = part.mediaData?.owner;
-                    handleGroupPaymentRequestAction("decline", claimer, owner);
                     continue;
                 }
                 if (part.mediaType === "group_admin_notice") {
@@ -3086,9 +2979,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             if (p.mediaType === "voice_call") { triggerCall = "voice"; continue; }
             if (p.mediaType === "video_call") { triggerCall = "video"; continue; }
             if (p.mediaType === "accept_red_packet" || p.mediaType === "decline_red_packet"
-                || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer"
-                || p.mediaType === "accept_payment_request" || p.mediaType === "decline_payment_request") {
-                if (p.mediaType === "decline_red_packet" || p.mediaType === "decline_transfer" || p.mediaType === "decline_payment_request") {
+                || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer") {
+                if (p.mediaType === "decline_red_packet" || p.mediaType === "decline_transfer") {
                     hasDecline = true;
                 }
                 throwIfGenerationStopped(options);
@@ -3182,13 +3074,11 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const mediaLabels: Record<string, string> = {
             red_packet: "发了一个红包",
             transfer: "发了一笔转账",
-            payment_request: "发起了代付请求",
             sticker: "发了一个表情",
             image: "发了一张照片",
             location: "分享了位置",
             audio: "发了一条语音",
             music_share: "分享了音乐",
-            xiaohongshu_note_share: "分享了一条小红书帖子",
             app_card: "分享了一张应用卡片",
             quote: "引用回复",
         };
@@ -3204,10 +3094,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             if (m.mediaType === "location") return `分享了位置: ${m.mediaData?.label || ""}`.trim();
             if (m.mediaType === "audio") return `发了一条语音: ${m.mediaData?.label || ""}`.trim();
             if (m.mediaType === "music_share") return `分享了音乐: ${m.mediaData?.musicTitle || ""}`.trim();
-            if (m.mediaType === "xiaohongshu_note_share") return `分享了一条小红书帖子: ${m.mediaData?.xiaohongshuTitle || ""}`.trim();
             if (m.mediaType === "app_card") return `分享了${m.mediaData?.appName || "APP"}卡片: ${m.mediaData?.appCardTitle || m.mediaData?.appCardSummary || ""}`.trim();
             if (m.mediaType === "quote") return `引用回复: ${m.mediaData?.quotePreview || ""}`.trim();
-            if (m.mediaType === "payment_request") return `发起了代付请求: ${m.mediaData?.paymentRequestAmountLabel || m.mediaData?.amount || ""}`.trim();
             return mediaLabels[m.mediaType] || "";
         };
         const dispatchVisibleNotice = (m: ChatMessage): void => {
@@ -3810,30 +3698,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             launchContext,
         });
     }, [character?.name, groupCharacters, session.contactId, session.groupName, session.id, session.isGroup, session.participantIds]);
-
-    const sendShoppingGiftMessage = (gift: ShoppingGiftCandidate, recipient?: Character): boolean => {
-        if (session.isGroup && !recipient) {
-            showChatToast("请选择收礼对象");
-            return false;
-        }
-        const sent = sendRichMessage("gift", {
-            label: gift.productName,
-            giftName: gift.productName,
-            shoppingGiftId: gift.id,
-            giftOrderId: gift.orderId,
-            giftItemId: gift.itemId,
-            giftMerchantLabel: gift.merchantLabel,
-            giftPriceLabel: gift.priceLabel,
-            giftPreviewIcon: gift.previewIcon,
-            giftTone: gift.tone,
-            giftDeliveredAt: gift.deliveredAt,
-            giftSentAt: new Date().toISOString(),
-            senderName: userIdentity?.name || "你",
-            ...(recipient ? { recipientId: recipient.id, recipientName: recipient.name } : {}),
-        });
-        if (sent) showChatToast("礼物已送出");
-        return sent;
-    };
 
     const triggerAIResponse = async () => {
         if (isGeneratingRef.current) {
@@ -4739,9 +4603,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     part.mediaType === "accept_red_packet" ||
                     part.mediaType === "decline_red_packet" ||
                     part.mediaType === "accept_transfer" ||
-                    part.mediaType === "decline_transfer" ||
-                    part.mediaType === "accept_payment_request" ||
-                    part.mediaType === "decline_payment_request"
+                    part.mediaType === "decline_transfer"
                 )
             ) {
                 return [];
@@ -4757,12 +4619,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             }
             if (part.mediaType === "decline_transfer") {
                 return [{ content: "[拒收转账]" }];
-            }
-            if (part.mediaType === "accept_payment_request") {
-                return [{ content: "[接受代付]" }];
-            }
-            if (part.mediaType === "decline_payment_request") {
-                return [{ content: "[拒绝代付]" }];
             }
             if (part.mediaType === "poke") {
                 const sender = (part.mediaData?.pokeSender === "我" ? senderNameOverride : part.mediaData?.pokeSender)
@@ -6373,7 +6229,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 },
                                                 onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); },
                                             } : {})}
-                                            className={`chat-bubble-role-${msg.role} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${renderMsg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${renderMsg.mediaType === "gift" || renderMsg.mediaType === "image" || isStandaloneHtmlPreview ? "rounded-none" : "rounded-md"} break-words relative cursor-pointer select-none`}
+                                            className={`chat-bubble-role-${msg.role} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${renderMsg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${renderMsg.mediaType === "image" || isStandaloneHtmlPreview ? "rounded-none" : "rounded-md"} break-words relative cursor-pointer select-none`}
                                             style={isStandaloneHtmlPreview ? STANDALONE_CARD_BUBBLE_STYLE : undefined}
                                             data-ui={msg.role === "user" ? "bubble-user" : "bubble-bot"}
                                             data-msg-id={msg.id}
@@ -6784,18 +6640,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             {richModal === "photo" && (
                 <PhotoInputModal
                     onSend={(desc, imageDataUrl) => { setRichModal(null); sendRichMessage("image", { label: desc }, "", imageDataUrl); }}
-                    onClose={() => setRichModal(null)}
-                />
-            )}
-            {richModal === "gift" && (
-                <GiftPickerModal
-                    gifts={availableShoppingGifts}
-                    isGroup={session.isGroup}
-                    recipients={groupCharacters}
-                    onSend={(gift, recipient) => {
-                        const sent = sendShoppingGiftMessage(gift, recipient);
-                        if (sent) setRichModal(null);
-                    }}
                     onClose={() => setRichModal(null)}
                 />
             )}

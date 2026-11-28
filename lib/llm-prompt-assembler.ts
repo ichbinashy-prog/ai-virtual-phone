@@ -10,12 +10,10 @@ import type { RecentBlock, UnifiedRecentItem } from "./short-term-assembler";
 import { readDwellingLayoutCache } from "./dwelling-storage";
 import { formatDwellingContext } from "./dwelling-engine";
 import { matchesActiveTags } from "./content-tag-utils";
-import { formatXiaohongshuShareForPrompt } from "./chat-share";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { formatPromptTimestamp, getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware, type PromptTimestampOptions } from "./prompt-time";
 import { formatCharacterRelationsForPrompt } from "./character-world-storage";
 import { buildCharacterTimeContext, buildGroupTimeContext, type CharacterTimeContext } from "./character-time";
-import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { buildGroupAdminBracketText } from "./group-admin";
 
 export type LLMMessageRole = "system" | "user" | "assistant" | "tool";
@@ -1166,19 +1164,6 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
                 ? `[转账:${d?.amount ?? 0}:${d?.label ?? "转账"}:${sn}:${rn}]`
                 : `[转账:${d?.amount ?? 0}:${d?.label ?? "转账"}]`;
         }
-        case "gift": {
-            const giftName = d?.giftName || d?.label || "礼物";
-            return isGroup && d?.recipientName
-                ? `[礼物:${giftName}:${d.recipientName}]`
-                : `[礼物:${giftName}]`;
-        }
-        case "payment_request":
-            return formatShoppingPaymentRequestHistory({
-                amount: d?.amount,
-                amountLabel: d?.paymentRequestAmountLabel,
-                items: d?.paymentRequestItems,
-                itemsText: d?.paymentRequestItemsText,
-            });
         case "contact_card":
             return `[名片:${d?.contactCardName || d?.label || "联系人"}]`;
         case "app_card": {
@@ -1227,13 +1212,6 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
             const mTitle = d?.musicTitle || "未知歌曲";
             return `[音乐分享:${mTitle}]`;
         }
-        case "xiaohongshu_note_share":
-            return formatXiaohongshuShareForPrompt({
-                author: d?.xiaohongshuAuthor,
-                title: d?.xiaohongshuTitle,
-                body: d?.xiaohongshuBody,
-                description: d?.xiaohongshuDescription,
-            });
         case "accept_red_packet":
             if (isGroup && d?.claimer && d?.owner) return `[${d.claimer}领取了${d.owner}的红包]`;
             return "[领取红包]";
@@ -1246,12 +1224,6 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
         case "decline_transfer":
             if (isGroup && d?.claimer && d?.owner) return `[${d.claimer}退回了${d.owner}的转账]`;
             return "[拒收转账]";
-        case "accept_payment_request":
-            if (isGroup && d?.claimer && d?.owner) return `[${d.claimer}接受了${d.owner}的代付]`;
-            return "[接受代付]";
-        case "decline_payment_request":
-            if (isGroup && d?.claimer && d?.owner) return `[${d.claimer}拒绝了${d.owner}的代付]`;
-            return "[拒绝代付]";
         default:
             return msg.content;
     }
@@ -2336,7 +2308,7 @@ export function applyDisplayRegex(text: string, regexGroups: RegexConfig[], plac
 
 /**
  * Apply ALL output regex rules (both normal + markdownOnly).
- * Used by story mode which always re-renders from raw content and needs every output rule to fire.
+ * For callers that re-render from raw content and need every output rule to fire.
  * Only skips promptOnly and disabled rules.
  */
 export function applyAllOutputRegex(text: string, regexGroups: RegexConfig[], ctx?: RegexContext): string {
@@ -2364,7 +2336,7 @@ export function applyReasoningRegex(text: string, regexGroups: RegexConfig[], ct
 
 /**
  * Apply ALL placement=6 (Reasoning) regex rules, bypassing markdownOnly/promptOnly filters.
- * Used by story mode which re-renders from raw and needs every reasoning rule to fire.
+ * For callers that re-render from raw and need every reasoning rule to fire.
  */
 export function applyAllReasoningRegex(text: string, regexGroups: RegexConfig[], ctx?: RegexContext): string {
     let result = text;

@@ -36,7 +36,7 @@ function makeRoomCode(): string {
 
 function normalizeNamespace(value: unknown): string {
   const raw = String(value ?? "").trim();
-  if (!/^(custom_app|game):[\w.-]{1,120}$/.test(raw)) return "";
+  if (!/^custom_app:[\w.-]{1,120}$/.test(raw)) return "";
   return raw;
 }
 

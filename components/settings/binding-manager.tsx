@@ -26,12 +26,6 @@ import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom
 import { toCustomAppIconId } from "@/lib/custom-app-types";
 import type { InstalledCustomApp } from "@/lib/custom-app-types";
 
-/** Map ContentAppId → IconId (only needed where they differ) */
-const APP_ICON_MAP: Partial<Record<ContentAppId, IconId>> = {
-    adventure: "mapmode",
-    vn: "vnmode",
-};
-const appIconId = (appId: ContentAppId): IconId => APP_ICON_MAP[appId] ?? appId as IconId;
 import type {
     BindingConfig,
     BindingSlot,
@@ -87,7 +81,7 @@ const AUX_FIELD_VISUALS: Record<AuxBindingField, { icon: LucideIcon; color: stri
 };
 
 const APP_OVERRIDE_COLORS = CONTENT_APP_ACCENTS;
-const REGEX_BINDABLE_APP_IDS: ContentAppId[] = ["chat", "group_chat", "story"];
+const REGEX_BINDABLE_APP_IDS: ContentAppId[] = ["chat", "group_chat"];
 
 const bindingAccentStyle = (color: string): CSSProperties => ({
     "--binding-accent": color,
@@ -400,11 +394,11 @@ export function BindingManager() {
     const inheritLabel = getInheritLabel();
     const appOverrideEntries = [
         ...CONTENT_APP_IDS
-            .filter(appId => appIconId(appId) in ICONS)
+            .filter(appId => appId in ICONS)
             .map(appId => ({
                 id: appId as string,
                 label: CONTENT_APP_LABELS[appId],
-                iconId: appIconId(appId),
+                iconId: appId as IconId,
                 iconDataUrl: null as string | null,
                 color: APP_OVERRIDE_COLORS[appId],
             })),
