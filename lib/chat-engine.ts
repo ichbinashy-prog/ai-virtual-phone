@@ -1950,6 +1950,13 @@ export async function buildChatPromptMessages(
     }
     appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
 
+    // 定时/自主唤醒的处境句必须落在最后一条：预设里跟在后面的动作清单与聊天格式
+    // 会把「你正在和 TA 聊天」重新顶到模型眼前。这里放在所有块之后，作为最后的 system 收尾。
+    // 不传 timedWakeIntent 时不产生任何变化。
+    if (options?.timedWakeIntent?.trim()) {
+        llmMessages.push({ role: "system", content: options.timedWakeIntent });
+    }
+
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled };
 }
 

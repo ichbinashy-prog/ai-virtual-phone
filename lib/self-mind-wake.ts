@@ -169,15 +169,18 @@ export async function wakeSelfMind(
         // 点击生成的续写请求…」——那句是给「谁都没说话，他继续说」准备的，会把这里的处境盖掉。
         // 这里塞一条只活在本次提示词里的用户消息：引擎认为用户刚说了这句，续写兜底就不再插入，
         // 处境原样落在最后一句。它不写库、不参与后续历史。
-        const situation: ChatMessage = {
-            id: `self-mind-situation-${now}`,
+        // 处境句不再塞进 history：它由引擎在最后一条 system 位置注入（lib/chat-engine.ts）。
+        // 这里只留一条空哨兵，让引擎判定「history 末尾在工具流程中段」，不再追加那句续写请求。
+        const sentinel: ChatMessage = {
+            id: `self-mind-sentinel-${now}`,
             sessionId: session.id,
-            role: "user",
-            content: intent,
+            role: "system",
+            content: "",
             status: "sent",
             createdAt: new Date(now).toISOString(),
+            mediaType: "tool_notice",
         };
-        const promptHistory = [...messages, situation];
+        const promptHistory = [...messages, sentinel];
         const rounds: BackgroundRound[] = [];
         let pendingReasoning: string | undefined;
         let toolCalls = 0;
