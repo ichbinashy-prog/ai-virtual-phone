@@ -834,6 +834,13 @@ export function MixologyGame({ sessionId, onBack, onToast }: GameProps) {
         void run((signal, commit, onDelta) => generateMixReply(sessionId, text, signal, commit, onDelta));
     };
 
+    const handleReroll = () => {
+        void run(async (signal, commit, onDelta) => {
+            await rerollMixReply(sessionId, signal, onDelta);
+            commit();
+        });
+    };
+
     sayRef.current = (text: string) => {
         if (busyRef.current) return;
         stickRef.current = "bottom";
@@ -1406,7 +1413,7 @@ export function MixologyGame({ sessionId, onBack, onToast }: GameProps) {
                 <button
                     type="button"
                     className="mix-icon-btn"
-                    onClick={() => void run((signal, _commit, onDelta) => rerollMixReply(sessionId, signal, onDelta))}
+                    onClick={handleReroll}
                     disabled={!canReroll}
                     aria-label="重说"
                     title="重说"
