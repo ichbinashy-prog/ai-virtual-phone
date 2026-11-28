@@ -72,10 +72,14 @@ export function buildSelfMindIntent(idleMinutes: number, now: Date = new Date())
 }
 
 function lastMessageTime(messages: ChatMessage[]): number | null {
-    if (messages.length === 0) return null;
-    const last = messages[messages.length - 1];
-    const at = Date.parse(last.createdAt);
-    return Number.isFinite(at) ? at : null;
+    // 不信任数组末尾：导入/迁移过的历史里 order 与 createdAt 可能不同步，
+    // 末尾那条未必是最近的。直接取最大的 createdAt。
+    let latest: number | null = null;
+    for (const message of messages) {
+        const at = Date.parse(message.createdAt);
+        if (Number.isFinite(at) && (latest === null || at > latest)) latest = at;
+    }
+    return latest;
 }
 
 /** 计时起点：最后一条消息、或上一次醒来，取更晚的那个 */
