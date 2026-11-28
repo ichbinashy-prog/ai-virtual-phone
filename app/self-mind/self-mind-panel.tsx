@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { loadChatMessages, loadChatSessions, type ChatSession } from "@/lib/chat-storage";
+import { hydrateChatStorage, loadChatMessages, loadChatSessions, type ChatSession } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { hydrateKvDb } from "@/lib/kv-db";
 import {
     appendSelfMindRecord,
     countWakesToday,
@@ -73,9 +74,17 @@ export function SelfMindPanel() {
     }, []);
 
     useEffect(() => {
-        refresh();
+        // 这个页面不在桌面壳里，没人替它初始化存储：kv 和聊天缓存都得自己灌。
+        let cancelled = false;
+        void (async () => {
+            await Promise.allSettled([hydrateKvDb(), hydrateChatStorage()]);
+            if (!cancelled) refresh();
+        })();
         const timer = window.setInterval(refresh, 5000);
-        return () => window.clearInterval(timer);
+        return () => {
+            cancelled = true;
+            window.clearInterval(timer);
+        };
     }, [refresh]);
 
     useEffect(() => {

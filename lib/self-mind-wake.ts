@@ -1,6 +1,7 @@
 import { generateChatCompletion, flattenCompletionResult } from "./chat-engine";
 import { parseAndSaveResponse } from "./follow-up-service";
-import { loadChatMessages, loadChatSessions, type ChatMessage, type ChatSession } from "./chat-storage";
+import { hydrateChatStorage, loadChatMessages, loadChatSessions, type ChatMessage, type ChatSession } from "./chat-storage";
+import { hydrateKvDb } from "./kv-db";
 import { loadCharacters } from "./character-storage";
 import {
     appendSelfMindRecord,
@@ -131,6 +132,8 @@ export async function wakeSelfMind(
 ): Promise<SelfMindWakeOutcome> {
     const manual = options.manual === true;
     if (runningWakes.has(sessionId)) return { ok: false, skipped: "already_running" };
+    // 测试页可能不在桌面壳里，存储不一定已经灌好。
+    await Promise.allSettled([hydrateKvDb(), hydrateChatStorage()]);
 
     const session = loadChatSessions().find(item => item.id === sessionId);
     if (!session) return { ok: false, skipped: "missing_session" };
@@ -157,13 +160,26 @@ export async function wakeSelfMind(
     window.dispatchEvent(new CustomEvent("self-mind-started", { detail: { sessionId } }));
     try {
         const intent = buildSelfMindIntent(idleMinutes, new Date(now));
+        // 聊天引擎在「history 末尾不是用户消息」时会自己补一句「这是一次用户未输入新消息时
+        // 点击生成的续写请求…」——那句是给「谁都没说话，他继续说」准备的，会把这里的处境盖掉。
+        // 这里塞一条只活在本次提示词里的用户消息：引擎认为用户刚说了这句，续写兜底就不再插入，
+        // 处境原样落在最后一句。它不写库、不参与后续历史。
+        const situation: ChatMessage = {
+            id: `self-mind-situation-${now}`,
+            sessionId: session.id,
+            role: "user",
+            content: intent,
+            status: "sent",
+            createdAt: new Date(now).toISOString(),
+        };
+        const promptHistory = [...messages, situation];
         const rounds: BackgroundRound[] = [];
         let pendingReasoning: string | undefined;
         let toolCalls = 0;
 
         const result = await generateChatCompletion(
             session,
-            messages,
+            promptHistory,
             {
                 appTags: session.isGroup ? undefined : SELF_MIND_APP_TAGS,
                 timedWakeIntent: intent,
