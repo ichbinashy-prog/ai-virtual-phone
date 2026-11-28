@@ -16,6 +16,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { CHAT_APP_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle } from "@/components/ui/form";
 import { StickerManager } from "./sticker-manager";
+import { SelfMindSettings } from "@/components/settings/self-mind-settings";
 import { ChatFavoritesPanel } from "./chat-favorites-panel";
 import { ChatPluginManager } from "./chat-plugin-manager";
 import { ChatPluginPageBoundary } from "./chat-plugin-page-boundary";
@@ -1589,6 +1590,7 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                         </button>
                     </div>
                 </div>
+
                 <p className="menu-group-desc mx-2">
                     {tmHint || (tmMode === "idle"
                         ? `你长时间不发消息时 TA 会主动来找你；不回复最多连发 ${IDLE_RECONNECT_MAX_CONSECUTIVE} 次，回复后重新开始计。每个角色一条规则。`
@@ -1629,6 +1631,7 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                         </div>
                     </>
                 )}
+                <SelfMindSettings />
             </div>
         </PageShell>
       </>
