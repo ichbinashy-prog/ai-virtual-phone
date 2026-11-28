@@ -1,32 +1,41 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
 /**
- * self-mind 实验（纯新增，不与现有 Free Mind / 定时唤醒共用任何存储键）。
+ * self-mind（纯新增，不与现有 Free Mind / 定时唤醒共用任何存储键）。
  * 设计目标：他不在聊天中的时候，隔一段时间自己醒一次，做自己的事。
- * 测试阶段只由 /self-mind 页面驱动，默认关闭。
+ *
+ * 开关按「角色」而不是按「会话」：一个角色有多个会话时，用最近的那个。
  */
-export const SELF_MIND_STORE_KEY = "ai_phone_self_mind_v1";
+export const SELF_MIND_STORE_KEY = "ai_phone_self_mind_v2";
 
 registerKvMigration(SELF_MIND_STORE_KEY);
+
+export type SelfMindCharacterSetting = {
+    /** 这个角色参不参加 */
+    enabled: boolean;
+    /** 留空 = 用全局的安静时长 */
+    idleHours?: number;
+};
 
 export type SelfMindConfig = {
     /** 总开关，默认关 */
     enabled: boolean;
-    /** 参与实验的会话（测试阶段手动勾选） */
-    sessionIds: string[];
-    /** 最后一条消息之后安静多少小时醒一次 */
+    /** 默认：最后一条消息之后安静多少小时醒一次 */
     idleHours: number;
-    /** 一天最多醒几次 */
+    /** 默认：一天最多醒几次 */
     maxPerDay: number;
-    /** 安静时段起（含），24 小时制，夜里不醒 */
+    /** 安静时段起（含），夜里不醒 */
     quietStartHour: number;
     /** 安静时段止（不含） */
     quietEndHour: number;
+    /** 按角色开的开关，key = characterId */
+    characters: Record<string, SelfMindCharacterSetting>;
 };
 
 export type SelfMindWakeRecord = {
     at: number;
     sessionId: string;
+    characterId?: string;
     characterName?: string;
     /** 是否落了气泡（false = 静默醒着） */
     visible: boolean;
@@ -48,11 +57,11 @@ export type SelfMindStore = {
 
 export const DEFAULT_SELF_MIND_CONFIG: SelfMindConfig = {
     enabled: false,
-    sessionIds: [],
     idleHours: 3,
     maxPerDay: 4,
     quietStartHour: 23,
     quietEndHour: 8,
+    characters: {},
 };
 
 const MAX_RECORDS = 60;
@@ -61,18 +70,33 @@ function isFiniteNumber(value: unknown): value is number {
     return typeof value === "number" && Number.isFinite(value);
 }
 
+function clamp(n: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, n));
+}
+
+function normalizeCharacters(raw: unknown): Record<string, SelfMindCharacterSetting> {
+    if (!raw || typeof raw !== "object") return {};
+    const out: Record<string, SelfMindCharacterSetting> = {};
+    for (const [characterId, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (!characterId || !value || typeof value !== "object") continue;
+        const item = value as Partial<SelfMindCharacterSetting>;
+        out[characterId] = {
+            enabled: item.enabled === true,
+            idleHours: isFiniteNumber(item.idleHours) ? clamp(item.idleHours, 0.25, 72) : undefined,
+        };
+    }
+    return out;
+}
+
 function normalizeConfig(raw: unknown): SelfMindConfig {
     const value = (raw ?? {}) as Partial<SelfMindConfig>;
-    const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
     return {
         enabled: value.enabled === true,
-        sessionIds: Array.isArray(value.sessionIds)
-            ? value.sessionIds.filter((id): id is string => typeof id === "string")
-            : [],
         idleHours: isFiniteNumber(value.idleHours) ? clamp(value.idleHours, 0.25, 72) : DEFAULT_SELF_MIND_CONFIG.idleHours,
         maxPerDay: isFiniteNumber(value.maxPerDay) ? Math.round(clamp(value.maxPerDay, 1, 24)) : DEFAULT_SELF_MIND_CONFIG.maxPerDay,
         quietStartHour: isFiniteNumber(value.quietStartHour) ? Math.round(clamp(value.quietStartHour, 0, 23)) : DEFAULT_SELF_MIND_CONFIG.quietStartHour,
         quietEndHour: isFiniteNumber(value.quietEndHour) ? Math.round(clamp(value.quietEndHour, 0, 23)) : DEFAULT_SELF_MIND_CONFIG.quietEndHour,
+        characters: normalizeCharacters(value.characters),
     };
 }
 
@@ -83,6 +107,7 @@ function normalizeRecord(raw: unknown): SelfMindWakeRecord | null {
     return {
         at: item.at,
         sessionId: item.sessionId,
+        characterId: typeof item.characterId === "string" ? item.characterId : undefined,
         characterName: typeof item.characterName === "string" ? item.characterName : undefined,
         visible: item.visible === true,
         toolCalls: isFiniteNumber(item.toolCalls) ? item.toolCalls : 0,
@@ -96,11 +121,11 @@ function normalizeRecord(raw: unknown): SelfMindWakeRecord | null {
 
 export function loadSelfMindStore(): SelfMindStore {
     if (typeof window === "undefined") {
-        return { config: { ...DEFAULT_SELF_MIND_CONFIG }, records: [] };
+        return { config: normalizeConfig(null), records: [] };
     }
     try {
         const raw = kvGet(SELF_MIND_STORE_KEY);
-        if (!raw) return { config: { ...DEFAULT_SELF_MIND_CONFIG }, records: [] };
+        if (!raw) return { config: normalizeConfig(null), records: [] };
         const parsed = JSON.parse(raw) as Partial<SelfMindStore>;
         const records = Array.isArray(parsed.records)
             ? parsed.records.map(normalizeRecord).filter((r): r is SelfMindWakeRecord => r !== null)
@@ -110,7 +135,7 @@ export function loadSelfMindStore(): SelfMindStore {
             records: records.slice(-MAX_RECORDS),
         };
     } catch {
-        return { config: { ...DEFAULT_SELF_MIND_CONFIG }, records: [] };
+        return { config: normalizeConfig(null), records: [] };
     }
 }
 
@@ -129,6 +154,36 @@ export function updateSelfMindConfig(patch: Partial<SelfMindConfig>): SelfMindCo
     return next;
 }
 
+/** 单个角色的开关：没配置过时按「关」处理 */
+export function setCharacterEnabled(characterId: string, enabled: boolean): SelfMindConfig {
+    const store = loadSelfMindStore();
+    const current = store.config.characters[characterId] ?? { enabled: false };
+    return updateSelfMindConfig({
+        characters: { ...store.config.characters, [characterId]: { ...current, enabled } },
+    });
+}
+
+/** 单个角色的安静时长；传 undefined 表示回落到全局默认 */
+export function setCharacterIdleHours(characterId: string, idleHours: number | undefined): SelfMindConfig {
+    const store = loadSelfMindStore();
+    const current = store.config.characters[characterId] ?? { enabled: false };
+    return updateSelfMindConfig({
+        characters: { ...store.config.characters, [characterId]: { ...current, idleHours } },
+    });
+}
+
+export function isCharacterEnabled(config: SelfMindConfig, characterId: string): boolean {
+    return config.characters[characterId]?.enabled === true;
+}
+
+export function idleHoursFor(config: SelfMindConfig, characterId: string): number {
+    return config.characters[characterId]?.idleHours ?? config.idleHours;
+}
+
+export function maxPerDayFor(config: SelfMindConfig, characterId: string): number {
+    return config.maxPerDay;
+}
+
 export function appendSelfMindRecord(record: SelfMindWakeRecord): void {
     const store = loadSelfMindStore();
     saveSelfMindStore({ ...store, records: [...store.records, record].slice(-MAX_RECORDS) });
@@ -141,22 +196,30 @@ export function localDayKey(at: number = Date.now()): string {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function countWakesToday(sessionId?: string, now: number = Date.now()): number {
+/**
+ * 某个角色今天醒了几次。
+ * 老记录里只有 sessionId 没有 characterId，所以按「会话集合」兜底匹配。
+ */
+export function countWakesToday(characterId: string, sessionIdsOfCharacter: string[], now: number = Date.now()): number {
     const today = localDayKey(now);
+    const sessions = new Set(sessionIdsOfCharacter);
     // 手动测试不计入日上限，只有自动醒来才吃配额
     return loadSelfMindStore().records.filter(record =>
         !record.skipped
         && !record.error
         && record.manual !== true
         && localDayKey(record.at) === today
-        && (sessionId ? record.sessionId === sessionId : true),
+        && (record.characterId === characterId || sessions.has(record.sessionId)),
     ).length;
 }
 
-/** 今天最后一次成功醒来（含静默），用于「醒来之后重新计时」 */
-export function lastWakeAt(sessionId: string): number | null {
+/** 这个角色最后一次成功醒来（含静默），用于「醒来之后重新计时」 */
+export function lastWakeAt(characterId: string, sessionIdsOfCharacter: string[]): number | null {
+    const sessions = new Set(sessionIdsOfCharacter);
     const records = loadSelfMindStore().records.filter(record =>
-        record.sessionId === sessionId && !record.skipped && !record.error,
+        !record.skipped
+        && !record.error
+        && (record.characterId === characterId || sessions.has(record.sessionId)),
     );
     if (records.length === 0) return null;
     return records[records.length - 1].at;

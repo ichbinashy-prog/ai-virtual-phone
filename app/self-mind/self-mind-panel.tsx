@@ -1,21 +1,34 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hydrateChatStorage, loadChatMessages, loadChatSessions, type ChatSession } from "@/lib/chat-storage";
+import { hydrateChatStorage, loadChatMessages, loadChatSessions } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import type { Character } from "@/lib/character-types";
 import { hydrateKvDb } from "@/lib/kv-db";
 import {
-    appendSelfMindRecord,
     countWakesToday,
+    idleHoursFor,
+    isCharacterEnabled,
     isQuietHour,
     loadSelfMindStore,
     localDayKey,
     saveSelfMindStore,
+    setCharacterEnabled,
+    setCharacterIdleHours,
     updateSelfMindConfig,
     type SelfMindConfig,
     type SelfMindWakeRecord,
 } from "@/lib/self-mind-storage";
-import { buildSelfMindIntent, checkSelfMindDue, isSelfMindRunning, resolveIdleStart, tickSelfMind, wakeSelfMind } from "@/lib/self-mind-wake";
+import {
+    buildSelfMindIntent,
+    checkSelfMindDue,
+    isSelfMindRunning,
+    resolveCharacterSession,
+    resolveIdleStart,
+    sessionsOfCharacter,
+    tickSelfMind,
+    wakeSelfMind,
+} from "@/lib/self-mind-wake";
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -31,10 +44,22 @@ function formatIdle(minutes: number): string {
     return hours >= 10 ? `${Math.round(hours)} 小时` : `${hours.toFixed(1)} 小时`;
 }
 
-type SessionRow = {
-    session: ChatSession;
-    characterName: string;
+const SKIP_LABELS: Record<string, string> = {
+    already_running: "正在醒",
+    missing_session: "没有会话",
+    missing_character: "角色不存在",
+    disabled: "没开",
+    no_messages: "还没说过话",
+    not_idle: "还没安静够",
+    quiet_hours: "安静时段",
+    daily_limit: "今天够了",
+    failed_twice: "今天失败两次",
+};
+
+type CharacterRow = {
+    character: Character;
     idleMinutes: number | null;
+    sessions: number;
     wakesToday: number;
     running: boolean;
     dueReason?: string;
@@ -43,9 +68,9 @@ type SessionRow = {
 export function SelfMindPanel() {
     const [config, setConfig] = useState<SelfMindConfig>(() => loadSelfMindStore().config);
     const [records, setRecords] = useState<SelfMindWakeRecord[]>(() => loadSelfMindStore().records.slice().reverse());
-    const [rows, setRows] = useState<SessionRow[]>([]);
+    const [rows, setRows] = useState<CharacterRow[]>([]);
     const [autoTick, setAutoTick] = useState(false);
-    const [busySessionId, setBusySessionId] = useState<string | null>(null);
+    const [busyCharacterId, setBusyCharacterId] = useState<string | null>(null);
     const [notice, setNotice] = useState("");
     const tickRef = useRef(false);
 
@@ -53,20 +78,19 @@ export function SelfMindPanel() {
         const store = loadSelfMindStore();
         setConfig(store.config);
         setRecords(store.records.slice().reverse());
-        const characters = loadCharacters();
-        const sessions = loadChatSessions().slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        const nextRows: SessionRow[] = sessions.map(session => {
-            const character = characters.find(item => item.id === session.contactId);
-            const messages = loadChatMessages(session.id);
-            const start = resolveIdleStart(session.id, messages);
+        const characters = loadCharacters().slice().sort((a, b) => a.name.localeCompare(b.name));
+        const sessions = loadChatSessions();
+        const nextRows: CharacterRow[] = characters.map(character => {
+            const own = sessionsOfCharacter(character.id, sessions);
+            const start = resolveIdleStart(character.id, sessions);
             const idleMinutes = start === null ? null : Math.max(0, (Date.now() - start) / 60000);
-            const due = checkSelfMindDue(session, store.config);
+            const due = checkSelfMindDue(character.id, store.config);
             return {
-                session,
-                characterName: character?.name ?? session.alias ?? session.contactId,
+                character,
                 idleMinutes,
-                wakesToday: countWakesToday(session.id),
-                running: isSelfMindRunning(session.id),
+                sessions: own.length,
+                wakesToday: countWakesToday(character.id, own.map(session => session.id)),
+                running: isSelfMindRunning(character.id),
                 dueReason: due.skipped,
             };
         });
@@ -121,26 +145,31 @@ export function SelfMindPanel() {
         refresh();
     };
 
-    const toggleSession = (sessionId: string) => {
-        const selected = config.sessionIds.includes(sessionId)
-            ? config.sessionIds.filter(id => id !== sessionId)
-            : [...config.sessionIds, sessionId];
-        patch({ sessionIds: selected });
-    };
-
-    const wakeNow = async (sessionId: string) => {
-        setBusySessionId(sessionId);
-        setNotice("");
-        const outcome = await wakeSelfMind(sessionId, { manual: true });
-        setBusySessionId(null);
-        setNotice(outcome.ok
-            ? `醒了一次：${outcome.visible ? "落了气泡" : "静默"}，调工具 ${outcome.toolCalls ?? 0} 次，耗时 ${Math.round((outcome.durationMs ?? 0) / 1000)} 秒`
-            : `没醒：${outcome.skipped ?? "生成失败"}`);
+    const toggleCharacter = (characterId: string, enabled: boolean) => {
+        setConfig(setCharacterEnabled(characterId, enabled));
         refresh();
     };
 
-    const copyIntent = async (sessionId: string) => {
-        const row = rows.find(item => item.session.id === sessionId);
+    const changeCharacterIdleHours = (characterId: string, raw: string) => {
+        const trimmed = raw.trim();
+        const value = trimmed === "" ? undefined : Number(trimmed);
+        setConfig(setCharacterIdleHours(characterId, Number.isFinite(value as number) ? (value as number) : undefined));
+        refresh();
+    };
+
+    const wakeNow = async (characterId: string) => {
+        setBusyCharacterId(characterId);
+        setNotice("");
+        const outcome = await wakeSelfMind(characterId, { manual: true });
+        setBusyCharacterId(null);
+        setNotice(outcome.ok
+            ? `醒了一次：${outcome.visible ? "落了气泡" : "静默"}，调工具 ${outcome.toolCalls ?? 0} 次，耗时 ${Math.round((outcome.durationMs ?? 0) / 1000)} 秒`
+            : `没醒：${outcome.skipped ? SKIP_LABELS[outcome.skipped] ?? outcome.skipped : "生成失败"}`);
+        refresh();
+    };
+
+    const copyIntent = async (characterId: string) => {
+        const row = rows.find(item => item.character.id === characterId);
         const intent = buildSelfMindIntent(row?.idleMinutes ?? 0);
         try {
             await navigator.clipboard.writeText(intent);
@@ -178,7 +207,7 @@ export function SelfMindPanel() {
 
                 <div className="flex flex-wrap items-center gap-4">
                     <label className="flex items-center gap-2">
-                        <span>安静</span>
+                        <span>默认安静</span>
                         <input
                             type="number"
                             min={0.25}
@@ -200,7 +229,7 @@ export function SelfMindPanel() {
                             onChange={event => patch({ maxPerDay: Number(event.target.value) })}
                             className="w-16 rounded border border-neutral-300 px-2 py-1"
                         />
-                        <span>次</span>
+                        <span>次（每个角色）</span>
                     </label>
                     <label className="flex items-center gap-2">
                         <span>不醒时段</span>
@@ -232,39 +261,54 @@ export function SelfMindPanel() {
             </section>
 
             <section className="flex flex-col gap-2">
-                <h2 className="font-medium">参与的会话</h2>
+                <h2 className="font-medium">谁可以自己醒</h2>
                 <div className="flex flex-col divide-y divide-neutral-200 rounded-xl border border-neutral-200">
-                    {rows.length === 0 && <div className="p-3 text-neutral-500">没有会话</div>}
+                    {rows.length === 0 && <div className="p-3 text-neutral-500">没有角色</div>}
                     {rows.map(row => {
-                        const selected = config.sessionIds.includes(row.session.id);
-                        const busy = busySessionId === row.session.id || row.running;
+                        const enabled = isCharacterEnabled(config, row.character.id);
+                        const ownIdleHours = idleHoursFor(config, row.character.id);
+                        const busy = busyCharacterId === row.character.id || row.running;
                         return (
-                            <div key={row.session.id} className="flex flex-wrap items-center gap-3 p-3">
+                            <div key={row.character.id} className="flex flex-wrap items-center gap-3 p-3">
                                 <input
                                     type="checkbox"
-                                    checked={selected}
-                                    onChange={() => toggleSession(row.session.id)}
+                                    checked={enabled}
+                                    onChange={event => toggleCharacter(row.character.id, event.target.checked)}
                                 />
                                 <div className="flex min-w-0 flex-col">
-                                    <span className="truncate font-medium">{row.characterName}</span>
+                                    <span className="truncate font-medium">{row.character.name}</span>
                                     <span className="text-xs text-neutral-500">
+                                        {row.sessions > 0 ? `${row.sessions} 个会话 · ` : "没有会话 · "}
                                         安静 {row.idleMinutes === null ? "—" : formatIdle(row.idleMinutes)}
                                         {" · "}今天醒了 {row.wakesToday} 次
-                                        {row.dueReason ? ` · ${row.dueReason}` : ""}
+                                        {enabled && row.dueReason ? ` · ${SKIP_LABELS[row.dueReason] ?? row.dueReason}` : ""}
                                     </span>
                                 </div>
                                 <div className="ml-auto flex items-center gap-2">
+                                    <label className="flex items-center gap-1 text-xs text-neutral-500">
+                                        <input
+                                            type="number"
+                                            min={0.25}
+                                            max={72}
+                                            step={0.5}
+                                            value={config.characters[row.character.id]?.idleHours ?? ""}
+                                            placeholder={String(config.idleHours)}
+                                            onChange={event => changeCharacterIdleHours(row.character.id, event.target.value)}
+                                            className="w-14 rounded border border-neutral-300 px-1 py-0.5"
+                                        />
+                                        <span>小时</span>
+                                    </label>
                                     <button
                                         type="button"
-                                        onClick={() => void copyIntent(row.session.id)}
+                                        onClick={() => void copyIntent(row.character.id)}
                                         className="rounded border border-neutral-300 px-2 py-1 text-xs"
                                     >
                                         看醒来那段话
                                     </button>
                                     <button
                                         type="button"
-                                        disabled={busy}
-                                        onClick={() => void wakeNow(row.session.id)}
+                                        disabled={busy || !resolveCharacterSession(row.character.id)}
+                                        onClick={() => void wakeNow(row.character.id)}
                                         className="rounded bg-neutral-900 px-3 py-1 text-xs text-white disabled:opacity-40"
                                     >
                                         {busy ? "生成中…" : "现在就醒一次"}
@@ -275,8 +319,8 @@ export function SelfMindPanel() {
                     })}
                 </div>
                 <p className="text-xs text-neutral-500">
-                    手动唤醒不计入日上限。自动唤醒需要：启用 + 已勾选 + 超过安静时长 + 不在安静时段 + 没到日上限。
-                    醒来时工具是否可见取决于「角色电脑 / 外脑」能力开关和预设里的工具宏。
+                    手动唤醒不计入日上限。自动唤醒需要：总开关 + 这个角色打开 + 超过安静时长 + 不在安静时段 + 没到日上限。
+                    一个角色有多个会话时用最近活跃的那个。
                 </p>
             </section>
 
@@ -297,13 +341,13 @@ export function SelfMindPanel() {
                         <div key={`${record.at}-${index}`} className="flex flex-col gap-0.5 p-3">
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-xs text-neutral-500">{formatTime(record.at)}</span>
-                                <span className="font-medium">{record.characterName ?? record.sessionId}</span>
+                                <span className="font-medium">{record.characterName ?? record.characterId ?? record.sessionId}</span>
                                 {record.manual && <span className="rounded bg-neutral-200 px-1 text-[10px]">手动</span>}
                                 <span className="text-xs text-neutral-600">
                                     {record.error
                                         ? `失败：${record.error}`
                                         : record.skipped
-                                            ? `跳过：${record.skipped}`
+                                            ? `跳过：${SKIP_LABELS[record.skipped] ?? record.skipped}`
                                             : `${record.visible ? "落了气泡" : "静默"} · 工具 ${record.toolCalls} 次 · 安静了 ${formatIdle(record.idleMinutes)}${record.durationMs ? ` · 耗时 ${Math.round(record.durationMs / 1000)} 秒` : ""}`}
                                 </span>
                             </div>
