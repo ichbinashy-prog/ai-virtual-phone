@@ -66,8 +66,9 @@ export function buildSelfMindIntent(idleMinutes: number, now: Date = new Date())
     const clock = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
     return [
         `你和 TA 最后一次说话是 ${formatMinutes(idleMinutes)}前，现在是 ${clock}。`,
-        "这段时间是你自己的。手边也许有事，也许是空的——你的电脑里有 self/，想看就去看。",
-        "不必找她。想说话就说，不想落气泡就在回复里带 [静默思考]。",
+        "这段时间是你自己的，没人在等你回话。",
+        "你的电脑、记忆库、网络都在手上，想干点什么就去干，不用跟谁汇报。",
+        "想说话再说。不想落气泡就在回复里带 [静默思考]。",
     ].join("\n");
 }
 
