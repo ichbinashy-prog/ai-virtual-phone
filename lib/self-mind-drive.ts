@@ -186,7 +186,7 @@ export function settleDrives(characterId: string, acted: boolean, now: number = 
     const top = dominantDrive(map);
     if (!top) return;
     const drive = map[top.id];
-    drive.level = clamp01(drive.level * (acted ? 0.35 : 0.8));
+    drive.level = clamp01(drive.level * (acted ? 0.35 : 0.5));
     drive.lastReason = acted ? "动了手" : "没动手";
     drive.lastAt = now;
     store[characterId] = map;

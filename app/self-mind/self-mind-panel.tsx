@@ -63,7 +63,6 @@ const SKIP_LABELS: Record<string, string> = {
     daily_limit: "今天够了",
     failed_twice: "今天失败两次",
     no_drive: "没有劲儿过线",
-    too_soon: "刚醒过",
 };
 
 type CharacterRow = {

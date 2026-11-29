@@ -36,9 +36,6 @@ import {
  *   开关按角色，一个角色有多个会话时用最近的那个。
  */
 
-/** 两次醒来之间至少隔这么久，避免没动手时一分钟一次地重刷 */
-const SELF_MIND_MIN_GAP_MS = 30 * 60_000;
-
 const SELF_MIND_APP_TAGS = ["chat", "text"];
 
 /**
@@ -61,8 +58,7 @@ export type SelfMindSkipReason =
     | "quiet_hours"
     | "daily_limit"
     | "failed_twice"
-    | "no_drive"
-    | "too_soon";
+    | "no_drive";
 
 export type SelfMindWakeOutcome = {
     ok: boolean;
@@ -214,10 +210,6 @@ export function checkSelfMindDue(
     if (!config.enabled) return { due: false, skipped: "disabled", idleMinutes, session };
     if (!isCharacterEnabled(config, characterId)) return { due: false, skipped: "disabled", idleMinutes, session };
     if (idleMinutes < idleHoursFor(config, characterId) * 60) return { due: false, skipped: "not_idle", idleMinutes, session };
-    const lastWake = lastWakeAt(characterId, sessions.map(item => item.id));
-    if (lastWake !== null && now - lastWake < SELF_MIND_MIN_GAP_MS) {
-        return { due: false, skipped: "too_soon", idleMinutes, session };
-    }
     if (isQuietHour(config, now)) return { due: false, skipped: "quiet_hours", idleMinutes, session };
     if (countWakesToday(characterId, sessions.map(item => item.id), now) >= config.maxPerDay) {
         return { due: false, skipped: "daily_limit", idleMinutes, session };
