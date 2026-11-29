@@ -300,7 +300,10 @@ export async function wakeSelfMind(
             },
             {
                 onReasoning: text => { pendingReasoning = text; },
-                onToolNotice: () => { toolCalls += 1; },
+                // 一次动作会推两条 notice（「正在…」+ 结果），按真实执行条数计
+                onToolExecution: results => {
+                    toolCalls += results.length;
+                },
                 onTextPart: (text, _senderInfo, meta) => {
                     if (!text.trim()) return;
                     const reasoningText = pendingReasoning;
