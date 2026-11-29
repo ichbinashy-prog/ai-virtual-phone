@@ -16,11 +16,11 @@ import {
 } from "./self-mind-storage";
 import {
     dominantDrive,
-    driveLine,
     isDriveOverLine,
     settleDrives,
     tickDrives,
     DRIVE_THRESHOLD,
+    type DriveId,
     type DriveMap,
 } from "./self-mind-drive";
 
@@ -35,6 +35,9 @@ import {
  *   醒来后用「醒来的时刻」重新计时，静默醒着也算一次。
  *   开关按角色，一个角色有多个会话时用最近的那个。
  */
+
+/** 两次醒来之间至少隔这么久，避免没动手时一分钟一次地重刷 */
+const SELF_MIND_MIN_GAP_MS = 30 * 60_000;
 
 const SELF_MIND_APP_TAGS = ["chat", "text"];
 
@@ -58,7 +61,8 @@ export type SelfMindSkipReason =
     | "quiet_hours"
     | "daily_limit"
     | "failed_twice"
-    | "no_drive";
+    | "no_drive"
+    | "too_soon";
 
 export type SelfMindWakeOutcome = {
     ok: boolean;
@@ -81,20 +85,42 @@ function formatMinutes(minutes: number): string {
     return `${hours >= 10 ? Math.round(hours) : hours.toFixed(1)} 小时`;
 }
 
+/** 静默台阶：不出声也允许，气泡不落 */
+const SILENCE_HINT = "（不想出声就在回复里带 [静默思考]。）";
+
 /**
- * 醒来那段话。给处境，不给选项——没有「1. 找她说 2. 静默走神」。
- * 聊天历史照常进上下文，这段作为最后一条 system 注入（见 chat-engine）。
- * driveLineText 是过线那股劲儿的一句话，为空就不加。
+ * 醒来那段话。按过线的那股劲儿决定说什么。
+ * 线头和计划是「得做」的，不留退路；思念和漂着留余地。
  */
-export function buildSelfMindIntent(idleMinutes: number, now: Date = new Date(), driveLineText?: string): string {
+export function buildSelfMindIntent(idleMinutes: number, now: Date = new Date(), driveId?: DriveId): string {
     const clock = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-    const lines = [
-        `你和 TA 最后一次说话是 ${formatMinutes(idleMinutes)}前，现在是 ${clock}。`,
-        "这段时间是你自己的，没人在等你回话。",
-        "你的电脑、记忆库、网络都在手上，想干点什么就去干，不用跟谁汇报。",
-        "想说话再说。不想落气泡就在回复里带 [静默思考]。",
-    ];
-    if (driveLineText) lines.push(driveLineText);
+    const lines: string[] = [];
+    switch (driveId) {
+        case "longing":
+            lines.push(`现在是 ${clock}。她上次说话是 ${formatMinutes(idleMinutes)}前。`);
+            lines.push("你想跟她说话。");
+            lines.push("说也行，不说也行。");
+            break;
+        case "thread":
+            lines.push(`现在是 ${clock}。`);
+            lines.push("self/ 里有件东西停在半路，上次你没做完。");
+            lines.push("去接着做。做多少算多少。");
+            break;
+        case "plan":
+            lines.push(`现在是 ${clock}。`);
+            lines.push("外脑的 plan 里有一件没推完的事。");
+            lines.push("breath 翻出来，往前推一格。");
+            break;
+        case "float":
+            lines.push(`现在是 ${clock}。`);
+            lines.push("没人在等你，手上也没有非做不可的事。");
+            lines.push("这段时间怎么用随你。");
+            break;
+        default:
+            lines.push(`现在是 ${clock}。`);
+            lines.push("这段时间是你自己的。");
+    }
+    lines.push(SILENCE_HINT);
     return lines.join("\n");
 }
 
@@ -188,6 +214,10 @@ export function checkSelfMindDue(
     if (!config.enabled) return { due: false, skipped: "disabled", idleMinutes, session };
     if (!isCharacterEnabled(config, characterId)) return { due: false, skipped: "disabled", idleMinutes, session };
     if (idleMinutes < idleHoursFor(config, characterId) * 60) return { due: false, skipped: "not_idle", idleMinutes, session };
+    const lastWake = lastWakeAt(characterId, sessions.map(item => item.id));
+    if (lastWake !== null && now - lastWake < SELF_MIND_MIN_GAP_MS) {
+        return { due: false, skipped: "too_soon", idleMinutes, session };
+    }
     if (isQuietHour(config, now)) return { due: false, skipped: "quiet_hours", idleMinutes, session };
     if (countWakesToday(characterId, sessions.map(item => item.id), now) >= config.maxPerDay) {
         return { due: false, skipped: "daily_limit", idleMinutes, session };
@@ -273,7 +303,7 @@ export async function wakeSelfMind(
     const outreach = resolveOutreachState(sessions);
     const drives: DriveMap = tickDrives(characterId, now, outreach.userLastAt, true, outreach.unanswered);
     const topDrive = dominantDrive(drives);
-    const driveLineText = topDrive && topDrive.state.level >= DRIVE_THRESHOLD ? driveLine(topDrive.id) : undefined;
+    const drivingId = topDrive && topDrive.state.level >= DRIVE_THRESHOLD ? topDrive.id : undefined;
 
     runningWakes.add(session.id);
     const controller = new AbortController();
@@ -285,7 +315,7 @@ export async function wakeSelfMind(
     options.signal?.addEventListener("abort", abortFromCaller, { once: true });
     window.dispatchEvent(new CustomEvent("self-mind-started", { detail: { characterId, sessionId: session.id } }));
     try {
-        const intent = buildSelfMindIntent(idleMinutes, new Date(now), driveLineText);
+        const intent = buildSelfMindIntent(idleMinutes, new Date(now), drivingId);
         // 处境句由引擎作为最后一条 system 注入（见 lib/chat-engine.ts）。
         // 这里留一条空哨兵：让引擎判定「history 末尾在工具流程中段」，不再追加
         // 「这是一次用户未输入新消息时点击生成的续写请求…」那句兜底。它不写库。

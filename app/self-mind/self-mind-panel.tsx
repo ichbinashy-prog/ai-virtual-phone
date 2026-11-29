@@ -63,6 +63,7 @@ const SKIP_LABELS: Record<string, string> = {
     daily_limit: "今天够了",
     failed_twice: "今天失败两次",
     no_drive: "没有劲儿过线",
+    too_soon: "刚醒过",
 };
 
 type CharacterRow = {
@@ -302,7 +303,7 @@ export function SelfMindPanel() {
                                                 key={id}
                                                 type="button"
                                                 onClick={() => {
-                                                    forceDrive(row.character.id, id, 0.85);
+                                                    forceDrive(row.character.id, id, 1);
                                                     refresh();
                                                 }}
                                                 title={`把「${DRIVE_LABELS[id]}」拉到过线，测试用`}

@@ -37,20 +37,19 @@ const DRIVE_RATE: Record<DriveId, number> = {
 /** 过线阈值 */
 export const DRIVE_THRESHOLD = 0.7;
 
-/** 连续放弃到这个次数，那股冷下来 */
-const GIVE_UP_LIMIT = 3;
-const GIVE_UP_COOL_MS = 24 * 3600_000;
+/**
+ * 思念的上限留在 1.0 以下：她长时间不说话时它会贴在 0.99，
+ * 这样线头/计划涨到 1.0 时能超过它，攒久了的念头才浮得上来。
+ */
+const LONGING_MAX = 0.99;
+
 /** 他说完话、她还没接：思念涨得慢，别一天刷四条消息 */
 const LONGING_UNANSWERED_SLOWDOWN = 0.35;
-
-const GIVE_UP_SLOWDOWN = 0.5;
 
 export type DriveState = {
     level: number;
     lastAt: number;
     lastReason?: string;
-    gaveUp: number;
-    coolUntil?: number;
 };
 
 export type DriveMap = Record<DriveId, DriveState>;
@@ -62,7 +61,7 @@ function clamp01(n: number): number {
 }
 
 function emptyDrive(at: number): DriveState {
-    return { level: 0, lastAt: at, gaveUp: 0 };
+    return { level: 0, lastAt: at };
 }
 
 export function emptyDrives(at: number): DriveMap {
@@ -81,8 +80,6 @@ function normalizeDrive(raw: unknown, fallbackAt: number): DriveState {
         level: typeof item.level === "number" && Number.isFinite(item.level) ? clamp01(item.level) : 0,
         lastAt: typeof item.lastAt === "number" && Number.isFinite(item.lastAt) ? item.lastAt : fallbackAt,
         lastReason: typeof item.lastReason === "string" ? item.lastReason : undefined,
-        gaveUp: typeof item.gaveUp === "number" && Number.isFinite(item.gaveUp) ? Math.max(0, Math.round(item.gaveUp)) : 0,
-        coolUntil: typeof item.coolUntil === "number" && Number.isFinite(item.coolUntil) ? item.coolUntil : undefined,
     };
 }
 
@@ -138,7 +135,6 @@ export function tickDrives(
         const hours = (now - drive.lastAt) / 3600_000;
         let rate = DRIVE_RATE[id];
         if (id === "float" && isNightHour(drive.lastAt) && isNightHour(now)) rate *= 2;
-        if (drive.coolUntil && now < drive.coolUntil) rate *= GIVE_UP_SLOWDOWN;
         drive.level = clamp01(drive.level + rate * hours);
         drive.lastAt = now;
     }
@@ -148,12 +144,11 @@ export function tickDrives(
         if (userLastAt > longing.lastAt) {
             longing.level = 0;
             longing.lastAt = userLastAt;
-            longing.gaveUp = 0;
             longing.lastReason = undefined;
         } else {
             const hours = Math.max(0, (now - userLastAt) / 3600_000);
             const rate = DRIVE_RATE.longing * (unanswered ? LONGING_UNANSWERED_SLOWDOWN : 1);
-            longing.level = clamp01(rate * hours);
+            longing.level = Math.min(LONGING_MAX, rate * hours);
             longing.lastAt = now;
         }
     }
@@ -180,9 +175,9 @@ export function isDriveOverLine(map: DriveMap): boolean {
 }
 
 /**
- * 醒完之后结算。只看「有没有动手」，不读内容。
- *   acted=true ：那股 ×0.35，放弃计数清零
- *   acted=false：那股 ×0.65，放弃计数 +1；连放弃三次就冷掉 24 小时
+ * 醒完之后结算。只看「有没有动手」，不读内容，也不记账。
+ *   acted=true ：那股 ×0.35
+ *   acted=false：那股 ×0.8（没动手就只落一点，下次还会被叫起来）
  */
 export function settleDrives(characterId: string, acted: boolean, now: number = Date.now()): void {
     const store = loadDriveStore();
@@ -191,19 +186,8 @@ export function settleDrives(characterId: string, acted: boolean, now: number = 
     const top = dominantDrive(map);
     if (!top) return;
     const drive = map[top.id];
-    if (acted) {
-        drive.level = clamp01(drive.level * 0.35);
-        drive.gaveUp = 0;
-        drive.lastReason = "动了手";
-    } else {
-        drive.level = clamp01(drive.level * 0.65);
-        drive.gaveUp += 1;
-        drive.lastReason = "看了一眼，没动";
-        if (drive.gaveUp >= GIVE_UP_LIMIT) {
-            drive.coolUntil = now + GIVE_UP_COOL_MS;
-            drive.gaveUp = 0;
-        }
-    }
+    drive.level = clamp01(drive.level * (acted ? 0.35 : 0.8));
+    drive.lastReason = acted ? "动了手" : "没动手";
     drive.lastAt = now;
     store[characterId] = map;
     saveDriveStore(store);
@@ -237,14 +221,12 @@ export function driveLine(id: DriveId): string {
 }
 
 /** 调试用：把某股直接拉到线上（只在 /self-mind 测试页用） */
-export function forceDrive(characterId: string, id: DriveId, level: number = 0.85, now: number = Date.now()): void {
+export function forceDrive(characterId: string, id: DriveId, level: number = 1, now: number = Date.now()): void {
     const store = loadDriveStore();
     const map = store[characterId] ?? emptyDrives(now);
     const drive = map[id];
     drive.level = clamp01(level);
     drive.lastAt = now;
-    drive.coolUntil = undefined;
-    drive.gaveUp = 0;
     store[characterId] = map;
     saveDriveStore(store);
 }
