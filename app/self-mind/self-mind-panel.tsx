@@ -6,6 +6,14 @@ import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
 import { hydrateKvDb } from "@/lib/kv-db";
 import {
+    DRIVE_IDS,
+    DRIVE_LABELS,
+    DRIVE_THRESHOLD,
+    forceDrive,
+    tickDrives,
+    type DriveMap,
+} from "@/lib/self-mind-drive";
+import {
     countWakesToday,
     idleHoursFor,
     isCharacterEnabled,
@@ -54,6 +62,7 @@ const SKIP_LABELS: Record<string, string> = {
     quiet_hours: "安静时段",
     daily_limit: "今天够了",
     failed_twice: "今天失败两次",
+    no_drive: "没有劲儿过线",
 };
 
 type CharacterRow = {
@@ -63,6 +72,7 @@ type CharacterRow = {
     wakesToday: number;
     running: boolean;
     dueReason?: string;
+    drives: DriveMap;
 };
 
 export function SelfMindPanel() {
@@ -92,6 +102,7 @@ export function SelfMindPanel() {
                 wakesToday: countWakesToday(character.id, own.map(session => session.id)),
                 running: isSelfMindRunning(character.id),
                 dueReason: due.skipped,
+                drives: tickDrives(character.id, Date.now(), null, false),
             };
         });
         setRows(nextRows);
@@ -285,6 +296,26 @@ export function SelfMindPanel() {
                                     </span>
                                 </div>
                                 <div className="ml-auto flex items-center gap-2">
+                                    <div className="flex items-center gap-1">
+                                        {DRIVE_IDS.map(id => (
+                                            <button
+                                                key={id}
+                                                type="button"
+                                                onClick={() => {
+                                                    forceDrive(row.character.id, id, 0.85);
+                                                    refresh();
+                                                }}
+                                                title={`把「${DRIVE_LABELS[id]}」拉到过线，测试用`}
+                                                className={`rounded border px-1.5 py-0.5 text-[11px] ${
+                                                    row.drives[id].level >= DRIVE_THRESHOLD
+                                                        ? "border-neutral-900 bg-neutral-900 text-white"
+                                                        : "border-neutral-300 text-neutral-600"
+                                                }`}
+                                            >
+                                                {DRIVE_LABELS[id]} {row.drives[id].level.toFixed(2)}
+                                            </button>
+                                        ))}
+                                    </div>
                                     <label className="flex items-center gap-1 text-xs text-neutral-500">
                                         <input
                                             type="number"

@@ -14,6 +14,15 @@ import {
     localDayKey,
     type SelfMindConfig,
 } from "./self-mind-storage";
+import {
+    dominantDrive,
+    driveLine,
+    isDriveOverLine,
+    settleDrives,
+    tickDrives,
+    DRIVE_THRESHOLD,
+    type DriveMap,
+} from "./self-mind-drive";
 
 /**
  * self-mind：他「不在聊天中」时自己醒一次。
@@ -48,7 +57,8 @@ export type SelfMindSkipReason =
     | "not_idle"
     | "quiet_hours"
     | "daily_limit"
-    | "failed_twice";
+    | "failed_twice"
+    | "no_drive";
 
 export type SelfMindWakeOutcome = {
     ok: boolean;
@@ -74,15 +84,29 @@ function formatMinutes(minutes: number): string {
 /**
  * 醒来那段话。给处境，不给选项——没有「1. 找她说 2. 静默走神」。
  * 聊天历史照常进上下文，这段作为最后一条 system 注入（见 chat-engine）。
+ * driveLineText 是过线那股劲儿的一句话，为空就不加。
  */
-export function buildSelfMindIntent(idleMinutes: number, now: Date = new Date()): string {
+export function buildSelfMindIntent(idleMinutes: number, now: Date = new Date(), driveLineText?: string): string {
     const clock = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-    return [
+    const lines = [
         `你和 TA 最后一次说话是 ${formatMinutes(idleMinutes)}前，现在是 ${clock}。`,
         "这段时间是你自己的，没人在等你回话。",
         "你的电脑、记忆库、网络都在手上，想干点什么就去干，不用跟谁汇报。",
         "想说话再说。不想落气泡就在回复里带 [静默思考]。",
-    ].join("\n");
+    ];
+    if (driveLineText) lines.push(driveLineText);
+    return lines.join("\n");
+}
+
+/** 她最后一条消息的时间（思念只看这个；他自己的消息不算） */
+function lastUserMessageTime(messages: ChatMessage[]): number | null {
+    let latest: number | null = null;
+    for (const message of messages) {
+        if (message.role !== "user") continue;
+        const at = Date.parse(message.createdAt);
+        if (Number.isFinite(at) && (latest === null || at > latest)) latest = at;
+    }
+    return latest;
 }
 
 function lastMessageTime(messages: ChatMessage[]): number | null {
@@ -171,7 +195,20 @@ export function checkSelfMindDue(
     if (countFailuresToday(characterId, sessions.map(item => item.id), now) >= 2) {
         return { due: false, skipped: "failed_twice", idleMinutes, session };
     }
+    // 有劲儿过线才醒：安静够了但心里空着，就继续睡。
+    const drives = tickDrives(characterId, now, resolveUserLastAt(sessions));
+    if (!isDriveOverLine(drives)) return { due: false, skipped: "no_drive", idleMinutes, session };
     return { due: true, idleMinutes, session };
+}
+
+/** 她在这位角色名下所有会话里最后说话的时间 */
+function resolveUserLastAt(sessions: ChatSession[]): number | null {
+    let latest: number | null = null;
+    for (const session of sessions) {
+        const at = lastUserMessageTime(loadChatMessages(session.id));
+        if (at !== null && (latest === null || at > latest)) latest = at;
+    }
+    return latest;
 }
 
 type BackgroundRound = {
@@ -218,6 +255,11 @@ export async function wakeSelfMind(
     const characterName = character.name;
     const startedAt = Date.now();
 
+    // 哪股劲儿在动（手动测试也照此取，好在页面上看到同一句话）
+    const drives: DriveMap = tickDrives(characterId, now, resolveUserLastAt(sessions));
+    const topDrive = dominantDrive(drives);
+    const driveLineText = topDrive && topDrive.state.level >= DRIVE_THRESHOLD ? driveLine(topDrive.id) : undefined;
+
     runningWakes.add(session.id);
     const controller = new AbortController();
     const timeoutId = window.setTimeout(
@@ -228,7 +270,7 @@ export async function wakeSelfMind(
     options.signal?.addEventListener("abort", abortFromCaller, { once: true });
     window.dispatchEvent(new CustomEvent("self-mind-started", { detail: { characterId, sessionId: session.id } }));
     try {
-        const intent = buildSelfMindIntent(idleMinutes, new Date(now));
+        const intent = buildSelfMindIntent(idleMinutes, new Date(now), driveLineText);
         // 处境句由引擎作为最后一条 system 注入（见 lib/chat-engine.ts）。
         // 这里留一条空哨兵：让引擎判定「history 末尾在工具流程中段」，不再追加
         // 「这是一次用户未输入新消息时点击生成的续写请求…」那句兜底。它不写库。
@@ -311,6 +353,8 @@ export async function wakeSelfMind(
             manual,
             durationMs,
         });
+        // 结算：只看有没有动手，不看内容
+        settleDrives(characterId, toolCalls > 0 || hasVisible);
         return { ok: true, visible: hasVisible, toolCalls, idleMinutes: Math.round(idleMinutes), durationMs, characterId, sessionId: session.id };
     } catch (error: unknown) {
         const message = controller.signal.aborted
