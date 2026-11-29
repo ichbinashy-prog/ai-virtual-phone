@@ -59,7 +59,7 @@ export const DEFAULT_SELF_MIND_CONFIG: SelfMindConfig = {
     enabled: false,
     idleHours: 3,
     maxPerDay: 4,
-    quietStartHour: 23,
+    quietStartHour: 2,
     quietEndHour: 8,
     characters: {},
 };
@@ -230,6 +230,6 @@ export function isQuietHour(config: SelfMindConfig, at: number = Date.now()): bo
     const { quietStartHour: start, quietEndHour: end } = config;
     if (start === end) return false;
     if (start < end) return hour >= start && hour < end;
-    // 跨零点，例如 23 → 8
+    // 跨零点，例如 22 → 8
     return hour >= start || hour < end;
 }
