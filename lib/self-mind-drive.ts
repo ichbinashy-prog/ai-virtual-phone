@@ -31,7 +31,7 @@ const DRIVE_RATE: Record<DriveId, number> = {
     thread: 0.015,
     plan: 0.01,
     float: 0.04,
-    longing: 0.03,
+    longing: 0.175,
 };
 
 /** 过线阈值 */
@@ -40,6 +40,9 @@ export const DRIVE_THRESHOLD = 0.7;
 /** 连续放弃到这个次数，那股冷下来 */
 const GIVE_UP_LIMIT = 3;
 const GIVE_UP_COOL_MS = 24 * 3600_000;
+/** 他说完话、她还没接：思念涨得慢，别一天刷四条消息 */
+const LONGING_UNANSWERED_SLOWDOWN = 0.35;
+
 const GIVE_UP_SLOWDOWN = 0.5;
 
 export type DriveState = {
@@ -125,6 +128,7 @@ export function tickDrives(
     now: number = Date.now(),
     userLastAt: number | null = null,
     persist: boolean = true,
+    unanswered: boolean = false,
 ): DriveMap {
     const store = loadDriveStore();
     const map = store[characterId] ?? emptyDrives(now);
@@ -148,7 +152,8 @@ export function tickDrives(
             longing.lastReason = undefined;
         } else {
             const hours = Math.max(0, (now - userLastAt) / 3600_000);
-            longing.level = clamp01(DRIVE_RATE.longing * hours);
+            const rate = DRIVE_RATE.longing * (unanswered ? LONGING_UNANSWERED_SLOWDOWN : 1);
+            longing.level = clamp01(rate * hours);
             longing.lastAt = now;
         }
     }

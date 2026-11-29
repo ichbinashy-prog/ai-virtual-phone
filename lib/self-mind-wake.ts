@@ -196,19 +196,33 @@ export function checkSelfMindDue(
         return { due: false, skipped: "failed_twice", idleMinutes, session };
     }
     // 有劲儿过线才醒：安静够了但心里空着，就继续睡。
-    const drives = tickDrives(characterId, now, resolveUserLastAt(sessions));
+    const outreach = resolveOutreachState(sessions);
+    const drives = tickDrives(characterId, now, outreach.userLastAt, true, outreach.unanswered);
     if (!isDriveOverLine(drives)) return { due: false, skipped: "no_drive", idleMinutes, session };
     return { due: true, idleMinutes, session };
 }
 
-/** 她在这位角色名下所有会话里最后说话的时间 */
-function resolveUserLastAt(sessions: ChatSession[]): number | null {
-    let latest: number | null = null;
+/**
+ * 她最后说话的时间 + 最后一句是不是他说的（他说完她没接，思念涨得慢）
+ */
+function resolveOutreachState(sessions: ChatSession[]): { userLastAt: number | null; unanswered: boolean } {
+    let userLastAt: number | null = null;
+    let lastAtOfAll: number | null = null;
+    let lastRole: string | null = null;
     for (const session of sessions) {
-        const at = lastUserMessageTime(loadChatMessages(session.id));
-        if (at !== null && (latest === null || at > latest)) latest = at;
+        const messages = loadChatMessages(session.id);
+        const userAt = lastUserMessageTime(messages);
+        if (userAt !== null && (userLastAt === null || userAt > userLastAt)) userLastAt = userAt;
+        for (const message of messages) {
+            const at = Date.parse(message.createdAt);
+            if (!Number.isFinite(at)) continue;
+            if (lastAtOfAll === null || at > lastAtOfAll) {
+                lastAtOfAll = at;
+                lastRole = message.role;
+            }
+        }
     }
-    return latest;
+    return { userLastAt, unanswered: lastRole === "assistant" };
 }
 
 type BackgroundRound = {
@@ -256,7 +270,8 @@ export async function wakeSelfMind(
     const startedAt = Date.now();
 
     // 哪股劲儿在动（手动测试也照此取，好在页面上看到同一句话）
-    const drives: DriveMap = tickDrives(characterId, now, resolveUserLastAt(sessions));
+    const outreach = resolveOutreachState(sessions);
+    const drives: DriveMap = tickDrives(characterId, now, outreach.userLastAt, true, outreach.unanswered);
     const topDrive = dominantDrive(drives);
     const driveLineText = topDrive && topDrive.state.level >= DRIVE_THRESHOLD ? driveLine(topDrive.id) : undefined;
 
