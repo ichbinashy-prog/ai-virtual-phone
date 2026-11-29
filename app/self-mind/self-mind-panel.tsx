@@ -33,6 +33,7 @@ import {
     isSelfMindRunning,
     resolveCharacterSession,
     resolveIdleStart,
+    resolveOutreachState,
     sessionsOfCharacter,
     tickSelfMind,
     wakeSelfMind,
@@ -102,7 +103,10 @@ export function SelfMindPanel() {
                 wakesToday: countWakesToday(character.id, own.map(session => session.id)),
                 running: isSelfMindRunning(character.id),
                 dueReason: due.skipped,
-                drives: tickDrives(character.id, Date.now(), null, false),
+                drives: (() => {
+                    const outreach = resolveOutreachState(sessions);
+                    return tickDrives(character.id, Date.now(), outreach.userLastAt, true, outreach.unanswered);
+                })(),
             };
         });
         setRows(nextRows);

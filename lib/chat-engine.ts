@@ -1984,6 +1984,8 @@ export type ChatCompletionCallbacks = {
         senderName?: string;
     }) => void;
     onToolExecution?: (results: ToolResult[], historyContent?: string, options?: { toolExecutionId?: string }) => void;
+    /** 本轮解析出的工具指令原文（名字 + 参数）。给需要在事后记录「干了什么」的调用方用。 */
+    onToolCalls?: (calls: ToolCall[]) => void;
     onNativeToolAssistantTurn?: (turn: {
         content: string;
         rawContent: string;
@@ -2660,6 +2662,7 @@ async function generateChatCompletionCore(
         // Check for [获取指令:xxx] and [执行动作:xxx({...})]
         const toolFetches = toolsEnabled ? parseToolFetches(afterActionStrip) : [];
         const { toolCalls } = toolsEnabled ? parseToolCalls(afterActionStrip) : { toolCalls: [] };
+        if (toolCalls.length > 0) callbacks?.onToolCalls?.(toolCalls);
         const assistantForToolContext = stripStateAndInnerForPrompt(filteredOutput);
 
         // No tool activity — final round

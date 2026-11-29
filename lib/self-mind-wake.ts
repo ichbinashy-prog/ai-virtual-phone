@@ -3,6 +3,7 @@ import { parseAndSaveResponse } from "./follow-up-service";
 import { hydrateChatStorage, loadChatMessages, loadChatSessions, type ChatMessage, type ChatSession } from "./chat-storage";
 import { hydrateKvDb } from "./kv-db";
 import { loadCharacters } from "./character-storage";
+import type { ToolCall } from "./tool-executor";
 import {
     appendSelfMindRecord,
     countWakesToday,
@@ -227,7 +228,7 @@ export function checkSelfMindDue(
 /**
  * 她最后说话的时间 + 最后一句是不是他说的（他说完她没接，思念涨得慢）
  */
-function resolveOutreachState(sessions: ChatSession[]): { userLastAt: number | null; unanswered: boolean } {
+export function resolveOutreachState(sessions: ChatSession[]): { userLastAt: number | null; unanswered: boolean } {
     let userLastAt: number | null = null;
     let lastAtOfAll: number | null = null;
     let lastRole: string | null = null;
@@ -253,6 +254,19 @@ type BackgroundRound = {
     rawResponseText?: string;
     reasoningText?: string;
 };
+
+/** 把一条工具指令压成一行，给面板看「他干了什么」 */
+function formatActionLine(call: ToolCall): string {
+    const parts: string[] = [];
+    for (const [key, value] of Object.entries(call.args ?? {})) {
+        if (parts.length >= 3) break;
+        if (value === null || value === undefined) continue;
+        const raw = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : JSON.stringify(value);
+        if (!raw) continue;
+        parts.push(`${key}=${raw.length > 60 ? `${raw.slice(0, 60)}…` : raw}`);
+    }
+    return parts.length > 0 ? `${call.name}(${parts.join(", ")})` : call.name;
+}
 
 /**
  * 醒一次。
@@ -324,6 +338,8 @@ export async function wakeSelfMind(
         const rounds: BackgroundRound[] = [];
         let pendingReasoning: string | undefined;
         let toolCalls = 0;
+        const actions: string[] = [];
+        let lastText = "";
 
         const result = await generateChatCompletion(
             session,
@@ -340,6 +356,12 @@ export async function wakeSelfMind(
                 // 一次动作会推两条 notice（「正在…」+ 结果），按真实执行条数计
                 onToolExecution: results => {
                     toolCalls += results.length;
+                },
+                onToolCalls: calls => {
+                    for (const call of calls) {
+                        if (actions.length >= 40) break;
+                        actions.push(formatActionLine(call));
+                    }
                 },
                 onTextPart: (text, _senderInfo, meta) => {
                     if (!text.trim()) return;
@@ -381,6 +403,12 @@ export async function wakeSelfMind(
             newCount = saved.newCount;
         }
 
+        // 说出口的话取落库后的气泡正文（模型原始输出可能带 JSON 外壳/动作块）
+        const added = loadChatMessages(session.id).filter(
+            message => message.role === "assistant" && Date.parse(message.createdAt) >= startedAt - 1000 && message.content?.trim(),
+        );
+        lastText = added.length > 0 ? added[added.length - 1].content.trim().slice(0, 240) : "";
+
         const durationMs = Date.now() - startedAt;
         appendSelfMindRecord({
             at: Date.now(),
@@ -392,6 +420,9 @@ export async function wakeSelfMind(
             idleMinutes: Math.round(idleMinutes),
             manual,
             durationMs,
+            drive: drivingId,
+            actions,
+            lastText: lastText || undefined,
         });
         // 结算：只看有没有动手，不看内容
         settleDrives(characterId, toolCalls > 0 || hasVisible);

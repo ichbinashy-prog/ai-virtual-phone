@@ -48,6 +48,12 @@ export type SelfMindWakeRecord = {
     error?: string;
     /** 耗时 */
     durationMs?: number;
+    /** 因为哪股劲儿醒的（thread / plan / float / longing） */
+    drive?: string;
+    /** 这次醒来做了什么（工具指令，最多 40 条） */
+    actions?: string[];
+    /** 他这次说出口的最后一句话（静默则没有） */
+    lastText?: string;
 };
 
 export type SelfMindStore = {
@@ -116,6 +122,11 @@ function normalizeRecord(raw: unknown): SelfMindWakeRecord | null {
         skipped: typeof item.skipped === "string" ? item.skipped : undefined,
         error: typeof item.error === "string" ? item.error : undefined,
         durationMs: isFiniteNumber(item.durationMs) ? item.durationMs : undefined,
+        drive: typeof item.drive === "string" ? item.drive : undefined,
+        actions: Array.isArray(item.actions)
+            ? item.actions.filter((action): action is string => typeof action === "string").slice(0, 40)
+            : undefined,
+        lastText: typeof item.lastText === "string" ? item.lastText : undefined,
     };
 }
 
