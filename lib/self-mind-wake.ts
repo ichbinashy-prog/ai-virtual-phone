@@ -47,7 +47,8 @@ const SELF_MIND_APP_TAGS = ["chat", "text"];
 const SELF_MIND_WAKE_TIMEOUT_MS = 180_000;
 
 /** 同一会话不允许并发两次生成 */
-const runningWakes = new Set<string>();
+export { isSelfMindRunning } from "./self-mind-running";
+import { isSelfMindRunning as isRunning, markSelfMindRunning, unmarkSelfMindRunning } from "./self-mind-running";
 
 export type SelfMindSkipReason =
     | "already_running"
@@ -207,7 +208,7 @@ export function checkSelfMindDue(
     const start = resolveIdleStart(characterId, sessions);
     if (start === null) return { due: false, skipped: "no_messages", idleMinutes: 0, session };
     const idleMinutes = (now - start) / 60000;
-    if (runningWakes.has(session.id)) return { due: false, skipped: "already_running", idleMinutes, session };
+    if (isRunning(characterId)) return { due: false, skipped: "already_running", idleMinutes, session };
     if (!config.enabled) return { due: false, skipped: "disabled", idleMinutes, session };
     if (!isCharacterEnabled(config, characterId)) return { due: false, skipped: "disabled", idleMinutes, session };
     if (idleMinutes < idleHoursFor(config, characterId) * 60) return { due: false, skipped: "not_idle", idleMinutes, session };
@@ -300,7 +301,6 @@ export async function wakeSelfMind(
     const sessions = sessionsOfCharacter(characterId);
     const session = resolveCharacterSession(characterId, sessions);
     if (!session) return { ok: false, skipped: "missing_session" };
-    if (runningWakes.has(session.id)) return { ok: false, skipped: "already_running", characterId, sessionId: session.id };
 
     const store = loadSelfMindStore();
     const config = store.config;
@@ -317,6 +317,10 @@ export async function wakeSelfMind(
         }
     }
 
+    // 标记放在所有早退之后，免得「没有会话 / 不满足条件」把角色卡在 running 里
+    if (!markSelfMindRunning(characterId)) {
+        return { ok: false, skipped: "already_running", characterId, sessionId: session.id };
+    }
     const characterName = character.name;
     const startedAt = Date.now();
 
@@ -326,7 +330,6 @@ export async function wakeSelfMind(
     const topDrive = dominantDrive(drives);
     const drivingId = topDrive && topDrive.state.level >= DRIVE_THRESHOLD ? topDrive.id : undefined;
 
-    runningWakes.add(session.id);
     const controller = new AbortController();
     const timeoutId = window.setTimeout(
         () => controller.abort(new DOMException("self-mind 醒来超时", "TimeoutError")),
@@ -463,7 +466,7 @@ export async function wakeSelfMind(
     } finally {
         window.clearTimeout(timeoutId);
         options.signal?.removeEventListener("abort", abortFromCaller);
-        runningWakes.delete(session.id);
+        unmarkSelfMindRunning(characterId);
         window.dispatchEvent(new CustomEvent("self-mind-finished", { detail: { characterId, sessionId: session.id } }));
     }
 }
@@ -484,6 +487,3 @@ export async function tickSelfMind(now: number = Date.now()): Promise<SelfMindWa
     return outcomes;
 }
 
-export function isSelfMindRunning(characterId: string): boolean {
-    return sessionsOfCharacter(characterId).some(session => runningWakes.has(session.id));
-}
