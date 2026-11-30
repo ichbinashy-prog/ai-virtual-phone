@@ -22,7 +22,7 @@ import {
     type SelfMindConfig,
     type SelfMindWakeRecord,
 } from "@/lib/self-mind-storage";
-import { isSelfMindRunning } from "@/lib/self-mind-wake";
+import { isSelfMindRunning } from "@/lib/self-mind-running";
 
 const REFRESH_MS = 30_000;
 
