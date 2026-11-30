@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hydrateChatStorage, loadChatMessages, loadChatSessions } from "@/lib/chat-storage";
+import { chatDb } from "@/lib/chat-db";
+import type { ChatSession } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
 import { hydrateKvDb } from "@/lib/kv-db";
@@ -29,11 +30,8 @@ import {
 } from "@/lib/self-mind-storage";
 import {
     buildSelfMindIntent,
-    checkSelfMindDue,
     isSelfMindRunning,
     resolveCharacterSession,
-    resolveIdleStart,
-    resolveOutreachState,
     sessionsOfCharacter,
     tickSelfMind,
     wakeSelfMind,
@@ -72,7 +70,6 @@ type CharacterRow = {
     sessions: number;
     wakesToday: number;
     running: boolean;
-    dueReason?: string;
     drives: DriveMap;
 };
 
@@ -84,29 +81,35 @@ export function SelfMindPanel() {
     const [busyCharacterId, setBusyCharacterId] = useState<string | null>(null);
     const [notice, setNotice] = useState("");
     const tickRef = useRef(false);
+    const sessionsRef = useRef<ChatSession[] | null>(null);
 
-    const refresh = useCallback(() => {
+    const refresh = useCallback(async () => {
         const store = loadSelfMindStore();
         setConfig(store.config);
         setRecords(store.records.slice().reverse());
         const characters = loadCharacters().slice().sort((a, b) => a.name.localeCompare(b.name));
-        const sessions = loadChatSessions();
+        if (!sessionsRef.current) {
+            try {
+                sessionsRef.current = await chatDb.sessions.toArray();
+            } catch {
+                sessionsRef.current = [];
+            }
+        }
+        const sessions = sessionsRef.current;
+        const now = Date.now();
         const nextRows: CharacterRow[] = characters.map(character => {
             const own = sessionsOfCharacter(character.id, sessions);
-            const start = resolveIdleStart(character.id, sessions);
-            const idleMinutes = start === null ? null : Math.max(0, (Date.now() - start) / 60000);
-            const due = checkSelfMindDue(character.id, store.config);
+            const lastActivity = own.reduce((max, session) => {
+                const at = Date.parse(session.updatedAt || "");
+                return Number.isFinite(at) && at > max ? at : max;
+            }, 0);
             return {
                 character,
-                idleMinutes,
+                idleMinutes: lastActivity ? Math.max(0, (now - lastActivity) / 60000) : null,
                 sessions: own.length,
-                wakesToday: countWakesToday(character.id, own.map(session => session.id)),
+                wakesToday: countWakesToday(character.id, own.map(session => session.id), now),
                 running: isSelfMindRunning(character.id),
-                dueReason: due.skipped,
-                drives: (() => {
-                    const outreach = resolveOutreachState(sessions);
-                    return tickDrives(character.id, Date.now(), outreach.userLastAt, true, outreach.unanswered);
-                })(),
+                drives: tickDrives(character.id, now, lastActivity || null, false),
             };
         });
         setRows(nextRows);
@@ -116,10 +119,10 @@ export function SelfMindPanel() {
         // 这个页面不在桌面壳里，没人替它初始化存储：kv 和聊天缓存都得自己灌。
         let cancelled = false;
         void (async () => {
-            await Promise.allSettled([hydrateKvDb(), hydrateChatStorage()]);
-            if (!cancelled) refresh();
+            await hydrateKvDb().catch(() => undefined);
+            if (!cancelled) await refresh();
         })();
-        const timer = window.setInterval(refresh, 5000);
+        const timer = window.setInterval(refresh, POLL_INTERVAL_MS);
         return () => {
             cancelled = true;
             window.clearInterval(timer);
@@ -180,6 +183,7 @@ export function SelfMindPanel() {
         setNotice(outcome.ok
             ? `醒了一次：${outcome.visible ? "落了气泡" : "静默"}，调工具 ${outcome.toolCalls ?? 0} 次，耗时 ${Math.round((outcome.durationMs ?? 0) / 1000)} 秒`
             : `没醒：${outcome.skipped ? SKIP_LABELS[outcome.skipped] ?? outcome.skipped : "生成失败"}`);
+        sessionsRef.current = null;
         refresh();
     };
 
@@ -296,7 +300,6 @@ export function SelfMindPanel() {
                                         {row.sessions > 0 ? `${row.sessions} 个会话 · ` : "没有会话 · "}
                                         安静 {row.idleMinutes === null ? "—" : formatIdle(row.idleMinutes)}
                                         {" · "}今天醒了 {row.wakesToday} 次
-                                        {enabled && row.dueReason ? ` · ${SKIP_LABELS[row.dueReason] ?? row.dueReason}` : ""}
                                     </span>
                                 </div>
                                 <div className="ml-auto flex items-center gap-2">
