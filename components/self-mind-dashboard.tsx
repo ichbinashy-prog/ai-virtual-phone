@@ -32,7 +32,6 @@ type Row = {
     drives: DriveMap;
     overLine: string | null;
     wakesToday: number;
-    idleMinutes: number | null;
     running: boolean;
     lastRecord?: SelfMindWakeRecord;
 };
@@ -41,12 +40,6 @@ function formatClock(at: number): string {
     const date = new Date(at);
     const pad = (value: number) => String(value).padStart(2, "0");
     return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function formatIdle(minutes: number): string {
-    if (minutes < 60) return `${Math.round(minutes)} 分钟`;
-    const hours = minutes / 60;
-    return hours >= 10 ? `${Math.round(hours)} 小时` : `${hours.toFixed(1)} 小时`;
 }
 
 function recordSummary(record: SelfMindWakeRecord): string {
@@ -92,11 +85,21 @@ export function SelfMindDashboard() {
         for (const character of characters) {
             if (!enabledIds.has(character.id)) continue;
             const own = sessions.filter(session => session.contactId === character.id);
-            const lastActivity = own.reduce((max, session) => {
-                const at = Date.parse(session.updatedAt || "");
+            // 只读会话上缓存的两个时间戳，不碰消息表
+            const lastUserAt = own.reduce((max, session) => {
+                const at = Date.parse(session.lastUserMessageAt || "");
                 return Number.isFinite(at) && at > max ? at : max;
             }, 0);
-            const drives = tickDrives(character.id, now, lastActivity || null, false);
+            const latest = own.reduce<ChatSession | null>((best, session) => {
+                if (!best) return session;
+                return Date.parse(session.updatedAt || "") > Date.parse(best.updatedAt || "") ? session : best;
+            }, null);
+            const unanswered = latest?.lastMessageRole === "assistant";
+            // 老会话没有这个字段（导入的备份），用最后一条是她说的来估
+            const fallbackUserAt = !lastUserAt && latest && latest.lastMessageRole === "user"
+                ? Date.parse(latest.updatedAt || "")
+                : 0;
+            const drives = tickDrives(character.id, now, lastUserAt || fallbackUserAt || null, false, unanswered);
             const top = dominantDrive(drives);
             const lastRecord = store.records
                 .slice()
@@ -108,7 +111,6 @@ export function SelfMindDashboard() {
                 drives,
                 overLine: top && top.state.level >= DRIVE_THRESHOLD ? top.id : null,
                 wakesToday: countWakesToday(character.id, own.map(session => session.id), now),
-                idleMinutes: lastActivity ? Math.max(0, (now - lastActivity) / 60000) : null,
                 running: isSelfMindRunning(character.id),
                 lastRecord,
             });
@@ -179,12 +181,7 @@ export function SelfMindDashboard() {
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <span className="font-medium">{row.name}</span>
                             <span className="text-xs text-neutral-500">
-                                {row.running
-                                    ? "正在醒"
-                                    : row.idleMinutes === null
-                                      ? "没说过话"
-                                      : `安静 ${formatIdle(row.idleMinutes)}`}
-                                {" · "}今天 {row.wakesToday} 次
+                                {row.running ? "正在醒 · " : ""}今天 {row.wakesToday} 次
                             </span>
                         </div>
 

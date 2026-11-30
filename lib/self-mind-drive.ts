@@ -136,6 +136,8 @@ export function tickDrives(
         let rate = DRIVE_RATE[id];
         if (id === "float" && isNightHour(drive.lastAt) && isNightHour(now)) rate *= 2;
         drive.level = clamp01(drive.level + rate * hours);
+        // 思念永远停在 0.99 以下，否则它会一直最高，线头就再也浮不上来
+        if (id === "longing") drive.level = Math.min(LONGING_MAX, drive.level);
         drive.lastAt = now;
     }
     // 思念只看「她多久没说话」：她一发消息就归零，不是慢慢落。

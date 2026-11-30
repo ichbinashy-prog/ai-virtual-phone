@@ -233,9 +233,24 @@ export function resolveOutreachState(sessions: ChatSession[]): { userLastAt: num
     let lastAtOfAll: number | null = null;
     let lastRole: string | null = null;
     for (const session of sessions) {
+        // 新会话直接读字段；老数据（导入的备份）没有这两个字段，才回退去扫消息。
+        const cachedUserAt = Date.parse(session.lastUserMessageAt || "");
+        if (Number.isFinite(cachedUserAt)) {
+            if (userLastAt === null || cachedUserAt > userLastAt) userLastAt = cachedUserAt;
+        }
+        const cachedLastAt = Date.parse(session.updatedAt || "");
+        if (session.lastMessageRole && Number.isFinite(cachedLastAt)) {
+            if (lastAtOfAll === null || cachedLastAt > lastAtOfAll) {
+                lastAtOfAll = cachedLastAt;
+                lastRole = session.lastMessageRole;
+            }
+            continue;
+        }
         const messages = loadChatMessages(session.id);
-        const userAt = lastUserMessageTime(messages);
-        if (userAt !== null && (userLastAt === null || userAt > userLastAt)) userLastAt = userAt;
+        if (!Number.isFinite(cachedUserAt)) {
+            const userAt = lastUserMessageTime(messages);
+            if (userAt !== null && (userLastAt === null || userAt > userLastAt)) userLastAt = userAt;
+        }
         for (const message of messages) {
             const at = Date.parse(message.createdAt);
             if (!Number.isFinite(at)) continue;

@@ -40,6 +40,10 @@ export type ChatSession = {
     lastMessagePreview?: string;
     unreadCount: number;
     updatedAt: string; // ISO date
+    /** 最后一条用户消息的时间（ISO）。只看用户说的话，用于「她多久没开口」这类判断，免得扫全部消息 */
+    lastUserMessageAt?: string;
+    /** 最后一条可展示消息是谁说的。用来判断「他说完了没人接」，同样免得扫消息表 */
+    lastMessageRole?: "user" | "assistant";
     isPinned: boolean;
     backgroundImage?: string; // Add support for custom background
     autoReplied?: boolean; // Whether the initial greeting auto-reply has been triggered
@@ -1177,20 +1181,33 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     // saveChatSessions 触发全量会话预览重算（会话/消息多了以后会明显卡顿）。
     const preview = getChatMessagePreview(newMsg);
     const sessIdx = _sessionsCache.findIndex(s => s.id === msg.sessionId);
-    if (sessIdx !== -1 && isSessionPreviewCandidate(newMsg)) {
+    if (sessIdx !== -1) {
         const target = _sessionsCache[sessIdx];
-        target.lastMessageId = newMsg.id;
-        if (preview) target.lastMessagePreview = preview;
-        target.updatedAt = newMsg.createdAt;
-        dbPutSessions([target]);
+        let touched = false;
+        if (isSessionPreviewCandidate(newMsg)) {
+            target.lastMessageId = newMsg.id;
+            if (preview) target.lastMessagePreview = preview;
+            target.updatedAt = newMsg.createdAt;
+            if (newMsg.role === "user" || newMsg.role === "assistant") target.lastMessageRole = newMsg.role;
+            touched = true;
+        }
+        if (newMsg.role === "user" && (!target.lastUserMessageAt || newMsg.createdAt > target.lastUserMessageAt)) {
+            target.lastUserMessageAt = newMsg.createdAt;
+            touched = true;
+        }
+        if (touched) dbPutSessions([target]);
     } else if (sessIdx === -1) {
         // 缓存未命中（极端情况）：回退全量路径，保证列表预览仍会刷新
         const sessions = loadChatSessions();
         const idx2 = sessions.findIndex(s => s.id === msg.sessionId);
-        if (idx2 !== -1 && isSessionPreviewCandidate(newMsg)) {
-            sessions[idx2].lastMessageId = newMsg.id;
-            if (preview) sessions[idx2].lastMessagePreview = preview;
-            sessions[idx2].updatedAt = newMsg.createdAt;
+        if (idx2 !== -1) {
+            if (isSessionPreviewCandidate(newMsg)) {
+                sessions[idx2].lastMessageId = newMsg.id;
+                if (preview) sessions[idx2].lastMessagePreview = preview;
+                sessions[idx2].updatedAt = newMsg.createdAt;
+                if (newMsg.role === "user" || newMsg.role === "assistant") sessions[idx2].lastMessageRole = newMsg.role;
+            }
+            if (newMsg.role === "user") sessions[idx2].lastUserMessageAt = newMsg.createdAt;
             saveChatSessions(sessions);
         }
     }
@@ -1228,6 +1245,11 @@ export function upsertImportedChatMessage(msg: ChatMessage): { message: ChatMess
             sessions[sessIdx].updatedAt = newMsg.createdAt;
             saveChatSessions(sessions);
         }
+    }
+    if (sessIdx !== -1 && newMsg.role === "user"
+        && (!sessions[sessIdx].lastUserMessageAt || newMsg.createdAt > sessions[sessIdx].lastUserMessageAt)) {
+        sessions[sessIdx].lastUserMessageAt = newMsg.createdAt;
+        saveChatSessions(sessions);
     }
 
     return { message: newMsg, inserted: true };
