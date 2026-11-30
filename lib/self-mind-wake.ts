@@ -44,6 +44,9 @@ const SELF_MIND_APP_TAGS = ["chat", "text"];
  * （工具轮数上限跟着现有设置走，有人设到 20），不管的话一次醒能烧掉几十分钟和一大堆 token。
  * 到点直接掐掉：已经发生的工具调用不会回滚，已经说出口的话照常落库。
  */
+/** 一次自己醒最多跑几轮工具。跟着聊天设置（用户设到 20）会跑到好几分钟，也更容易把页面拖垮。 */
+export const SELF_MIND_MAX_TOOL_ROUNDS = 8;
+
 const SELF_MIND_WAKE_TIMEOUT_MS = 180_000;
 
 /** 同一会话不允许并发两次生成 */
@@ -367,6 +370,7 @@ export async function wakeSelfMind(
                 timedWakeIntent: intent,
                 timedWakeElapsedMinutes: Math.round(idleMinutes),
                 forceEnableTools: true,
+                maxToolRounds: SELF_MIND_MAX_TOOL_ROUNDS,
                 signal: controller.signal,
             },
             {

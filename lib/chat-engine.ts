@@ -362,6 +362,8 @@ type ChatPromptBuildOptions = {
     activateAllWorldBooks?: boolean;
     toolsAllowed?: boolean;
     forceEnableTools?: boolean;
+    /** 单条消息的工具循环轮数上限（覆盖聊天设置里那个值，1–20） */
+    maxToolRounds?: number;
 };
 
 function matchesPromptProfileRef(prompt: { identifier: string; name?: string }, refs: Set<string>): boolean {
@@ -488,6 +490,15 @@ function apiLogChannelFor(options?: { appId?: string }): { source: "chat" | "qa"
     return options?.appId === "qa"
         ? { source: "qa", channel: "qa" }
         : { source: "chat", channel: "chat" };
+}
+
+/** 本次生成允许的工具循环轮数：调用方给了就用它的，否则读聊天设置 */
+function resolveMaxToolRounds(options?: ChatPromptBuildOptions): number {
+    const override = options?.maxToolRounds;
+    if (typeof override === "number" && Number.isFinite(override)) {
+        return Math.max(1, Math.min(20, Math.round(override)));
+    }
+    return getMaxToolRounds();
 }
 
 export function appendEmptyGenerateGuardMessage(
@@ -2139,7 +2150,7 @@ async function generateNativeChatCompletion(
     const actionContext = { characterId: session.contactId, sessionId: session.id, sourceEngine: "chat" as const, signal: options?.signal };
     const expandableSourceKeys = new Set(enabledTools.filter(tool => !isNativeSingleTool(tool)).map(nativeToolSourceKey));
 
-    const maxToolRounds = getMaxToolRounds();
+    const maxToolRounds = resolveMaxToolRounds(options);
     const onlineThinkingEnabled = preset?.online_thinking_enabled === true;
     const onlineThinkingTag = preset?.online_thinking_tag?.trim() || "thinking";
     for (let round = 0; round < maxToolRounds; round += 1) {
@@ -2591,7 +2602,7 @@ async function generateChatCompletionCore(
     const meta = { characterName: character.name, userName: userIdentity?.name };
     const actionContext = { characterId: session.contactId, sessionId: session.id, sourceEngine: "chat" as const, signal: options?.signal };
 
-    const maxToolRounds = getMaxToolRounds();
+    const maxToolRounds = resolveMaxToolRounds(options);
     const onlineThinking = {
         enabled: preset?.online_thinking_enabled === true,
         tag: preset?.online_thinking_tag?.trim() || "thinking",
