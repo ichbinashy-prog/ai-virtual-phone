@@ -123,6 +123,19 @@ function isNightHour(at: number): boolean {
  * 按时间把四股推到现在。纯计算 + 写回，不生成、不联网。
  * @param at 上一次他的消息时间（用来判断「她走了多久」），不需要归零就用 null
  */
+/** 第一次记账时的初始值：从「她最后说话」那一刻起算，封顶 0.99 */
+function seedDrives(now: number, userLastAt: number | null): DriveMap {
+    const map = emptyDrives(now);
+    if (userLastAt === null) return map;
+    const hours = Math.max(0, (now - userLastAt) / 3600_000);
+    for (const id of DRIVE_IDS) {
+        if (id === "longing") continue;
+        const rate = DRIVE_RATE[id] * (id === "float" && isNightHour(now) ? 2 : 1);
+        map[id].level = Math.min(LONGING_MAX, rate * hours);
+    }
+    return map;
+}
+
 export function tickDrives(
     characterId: string,
     now: number = Date.now(),
@@ -131,7 +144,9 @@ export function tickDrives(
     unanswered: boolean = false,
 ): DriveMap {
     const store = loadDriveStore();
-    const map = store[characterId] ?? emptyDrives(now);
+    // 第一次给这个角色记账时，按「她多久没说话」估计一下已经攒了多少：
+    // 不然一个安静了一百小时的人，四股会从 0 开始，看起来像刚生成的行。
+    const map = store[characterId] ?? seedDrives(now, userLastAt);
     for (const id of DRIVE_IDS) {
         const drive = map[id];
         if (now <= drive.lastAt) continue;
