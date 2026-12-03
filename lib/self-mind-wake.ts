@@ -111,7 +111,7 @@ export function buildSelfMindIntent(idleMinutes: number, now: Date = new Date(),
         case "plan":
             lines.push(`现在是 ${clock}。`);
             lines.push("self/NOW.md 里是近期待办，外脑的 plan 里是你更远的承诺。");
-            lines.push("去 breath 翻一遍 plan，把该落到近期的挑出来，整理进 NOW；能顺手推一格的，就推一格。");
+            lines.push('去 breath_advanced(domain="plan") 翻一遍 plan，把该落到近期的挑出来，整理进 NOW；能顺手推一格的，就推一格。');
             break;
         case "float":
             lines.push(`现在是 ${clock}。`);
