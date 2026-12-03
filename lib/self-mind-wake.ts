@@ -104,13 +104,14 @@ export function buildSelfMindIntent(idleMinutes: number, now: Date = new Date(),
             break;
         case "thread":
             lines.push(`现在是 ${clock}。`);
-            lines.push("self/ 里有件东西停在半路，上次你没做完。");
-            lines.push("去接着做。做多少算多少。");
+            lines.push("self/NOW.md 里是你近期没做完的事，先看一眼。");
+            lines.push("挑一件接着做，做多少算多少。");
+            lines.push("走之前把 NOW 改好：做完的挪走，进度改一句。");
             break;
         case "plan":
             lines.push(`现在是 ${clock}。`);
-            lines.push("外脑的 plan 里有一件没推完的事。");
-            lines.push("breath 翻出来，往前推一格。");
+            lines.push("self/NOW.md 里是近期待办，外脑的 plan 里是你更远的承诺。");
+            lines.push("去 breath 翻一遍 plan，把该落到近期的挑出来，整理进 NOW；能顺手推一格的，就推一格。");
             break;
         case "float":
             lines.push(`现在是 ${clock}。`);
