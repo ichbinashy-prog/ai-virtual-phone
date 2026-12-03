@@ -47,7 +47,7 @@ export const DRIVE_THRESHOLD = 0.7;
 const LONGING_MAX = 0.99;
 
 /** 他说完话、她还没接：思念涨得慢，别一天刷四条消息 */
-const LONGING_UNANSWERED_SLOWDOWN = 0.35;
+export const LONGING_UNANSWERED_SLOWDOWN = 0.35;
 
 export type DriveState = {
     level: number;
@@ -177,6 +177,34 @@ export function dominantDrive(map: DriveMap): { id: DriveId; state: DriveState }
 export function isDriveOverLine(map: DriveMap): boolean {
     const top = dominantDrive(map);
     return top !== null && top.state.level >= DRIVE_THRESHOLD;
+}
+
+/**
+ * 距离「有劲儿过线」还有多久。dashboard 用它给一个能看见的读数：
+ * 四股的涨幅是每小时千分之几，两位小数几分钟才动一格，光看数字像没在涨。
+ */
+export function hoursUntilOverLine(
+    map: DriveMap,
+    now: number,
+    lastUserAt: number | null,
+    unanswered: boolean,
+): { id: DriveId; hours: number } | null {
+    let best: { id: DriveId; hours: number } | null = null;
+    for (const id of DRIVE_IDS) {
+        const state = map[id];
+        if (state.level >= DRIVE_THRESHOLD) return { id, hours: 0 };
+        let hours: number;
+        if (id === "longing") {
+            const effective = DRIVE_RATE.longing * (unanswered ? LONGING_UNANSWERED_SLOWDOWN : 1);
+            const absentHours = lastUserAt ? Math.max(0, (now - lastUserAt) / 3_600_000) : 0;
+            hours = Math.max(0, DRIVE_THRESHOLD / effective - absentHours);
+        } else {
+            const rate = id === "float" && isNightHour(now) ? DRIVE_RATE.float * 2 : DRIVE_RATE[id];
+            hours = (DRIVE_THRESHOLD - state.level) / rate;
+        }
+        if (!best || hours < best.hours) best = { id, hours };
+    }
+    return best;
 }
 
 /**

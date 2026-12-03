@@ -10,7 +10,9 @@ import {
     DRIVE_LABELS,
     DRIVE_THRESHOLD,
     dominantDrive,
+    hoursUntilOverLine,
     tickDrives,
+    type DriveId,
     type DriveMap,
 } from "@/lib/self-mind-drive";
 import {
@@ -25,17 +27,24 @@ import {
 } from "@/lib/self-mind-storage";
 import { isSelfMindRunning } from "@/lib/self-mind-running";
 
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 5_000;
 
 type Row = {
     characterId: string;
     name: string;
     drives: DriveMap;
+    eta: { id: DriveId; hours: number } | null;
     overLine: string | null;
     wakesToday: number;
     running: boolean;
     lastRecord?: SelfMindWakeRecord;
 };
+
+function formatEta(hours: number): string {
+    if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} 分钟`;
+    if (hours < 10) return `${hours.toFixed(1)} 小时${" "}`;
+    return `${Math.round(hours)} 小时`;
+}
 
 function formatClock(at: number): string {
     const date = new Date(at);
@@ -101,7 +110,8 @@ export function SelfMindDashboard() {
             const fallbackUserAt = !lastUserAt && latest && latest.lastMessageRole === "user"
                 ? Date.parse(latest.updatedAt || "")
                 : 0;
-            const drives = tickDrives(character.id, now, lastUserAt || fallbackUserAt || null, false, unanswered);
+            const effectiveUserAt = lastUserAt || fallbackUserAt || null;
+            const drives = tickDrives(character.id, now, effectiveUserAt, false, unanswered);
             const top = dominantDrive(drives);
             const lastRecord = store.records
                 .slice()
@@ -111,6 +121,7 @@ export function SelfMindDashboard() {
                 characterId: character.id,
                 name: character.name,
                 drives,
+                eta: hoursUntilOverLine(drives, now, effectiveUserAt, unanswered),
                 overLine: top && top.state.level >= DRIVE_THRESHOLD ? top.id : null,
                 wakesToday: countWakesToday(character.id, own.map(session => session.id), now),
                 running: isSelfMindRunning(character.id),
@@ -213,6 +224,14 @@ export function SelfMindDashboard() {
                                 );
                             })}
                         </div>
+
+                        {row.eta && (
+                            <p className="text-xs text-neutral-500">
+                                {row.eta.hours <= 0
+                                    ? `${DRIVE_LABELS[row.eta.id]}已经过线`
+                                    : `${DRIVE_LABELS[row.eta.id]}最快，约 ${formatEta(row.eta.hours)}过线`}
+                            </p>
+                        )}
 
                         {row.lastRecord && (
                             <p className="text-xs text-neutral-500">
