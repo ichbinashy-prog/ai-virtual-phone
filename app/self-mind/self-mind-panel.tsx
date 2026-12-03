@@ -211,7 +211,12 @@ export function SelfMindPanel() {
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6 text-sm">
             <header className="flex flex-col gap-1">
-                <h1 className="text-xl font-semibold">self mind</h1>
+                <div className="flex items-baseline justify-between gap-2">
+                    <h1 className="text-xl font-semibold">self mind</h1>
+                    <a href="/self-mind/dashboard" className="text-xs text-neutral-500 underline">
+                        看板 →
+                    </a>
+                </div>
                 <p className="text-neutral-500">
                     纯新增测试页：只读聊天记录，只往聊天里写他自己说的话。不接入 Free Mind、不改任何现有设置。默认关闭。
                 </p>

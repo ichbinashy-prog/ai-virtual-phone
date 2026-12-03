@@ -142,8 +142,10 @@ export function SelfMindSettings() {
                 ))}
             </div>
             <p className="menu-group-desc mx-2">
-                每个角色可以单独填安静小时，留空用上面的默认值。想看每次醒来的记录：
-                <a href="/self-mind" className="underline">打开 self mind 页面</a>
+                每个角色可以单独填安静小时，留空用上面的默认值。
+                <a href="/self-mind/dashboard" className="underline">看板：四股读数与醒来记录</a>
+                {' · '}
+                <a href="/self-mind" className="underline">设置与调试</a>
             </p>
         </>
     );
