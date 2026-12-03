@@ -6,8 +6,8 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
  * 设计约束（和用户逐条定的）：
  *   · 宿主只做三件事：按时间推、到线叫醒、醒完结算。**不读** self/ 目录、不读外脑、
  *     不读他写了什么——只看他这次醒有没有动手（工具调用 / 落气泡）。
- *   · 有代价：动手了那股就落；看了一眼什么都没做，就少落一点并记一次「放弃了」；
- *     连着放弃三次，那股会自己冷下来（涨速减半 24 小时）。
+ *   · 有代价：动手了那股就落（×0.35）；看了一眼什么都没动，只落一半（×0.5），
+ *     下一轮还得再涨一段时间才回到线上。没有冷却，也不记「放弃」。
  *   · 一次只惦记一件事：永远只有最高的那股在起作用，其余不动。
  *   · 名字用他自己的口气：线头 / 计划 / 漂着 / 思念。
  */
@@ -179,7 +179,7 @@ export function isDriveOverLine(map: DriveMap): boolean {
 /**
  * 醒完之后结算。只看「有没有动手」，不读内容，也不记账。
  *   acted=true ：那股 ×0.35
- *   acted=false：那股 ×0.8（没动手就只落一点，下次还会被叫起来）
+ *   acted=false：那股 ×0.5（0.99 → 0.495，自然落到线下，不会再连醒）
  */
 export function settleDrives(characterId: string, acted: boolean, now: number = Date.now()): void {
     const store = loadDriveStore();
