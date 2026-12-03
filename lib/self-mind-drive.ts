@@ -26,9 +26,12 @@ export const DRIVE_LABELS: Record<DriveId, string> = {
     longing: "思念",
 };
 
-/** 每小时自然涨幅 */
+/** 每小时自然涨幅
+ *  线头刻意定得比其他几股快：醒一次 ×0.35 之后大约 18 小时就能重新过线，
+ *  这样只要他动过手，一天里至少有一次会被线头叫起来。
+ */
 const DRIVE_RATE: Record<DriveId, number> = {
-    thread: 0.015,
+    thread: 0.025,
     plan: 0.01,
     float: 0.04,
     longing: 0.175,
