@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { hydrateChatStorage } from "@/lib/chat-storage";
 import { hydrateKvDb } from "@/lib/kv-db";
 import { loadSelfMindStore } from "@/lib/self-mind-storage";
-import { tickSelfMind } from "@/lib/self-mind-wake";
 
 const TICK_INTERVAL_MS = 60_000;
 /** 晚一点再灌聊天缓存：聊天有几万条消息，抢在首屏前面会卡 */
@@ -28,7 +26,11 @@ export function SelfMindScheduler() {
             if (!loadSelfMindStore().config.enabled) return;
             running = true;
             try {
+                // 聊天缓存动辄几万条消息，动态加载：独立页面不该为它付首屏。
+                const { hydrateChatStorage } = await import("@/lib/chat-storage");
                 await Promise.allSettled([hydrateKvDb(), hydrateChatStorage()]);
+                // 动态加载：唤醒逻辑牵着整条聊天引擎，别让每一页首屏都付这个钱。
+                const { tickSelfMind } = await import("@/lib/self-mind-wake");
                 await tickSelfMind();
             } catch (error) {
                 console.warn("[SelfMind] 定时检查失败", error);

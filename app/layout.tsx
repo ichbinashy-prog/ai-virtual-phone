@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
-import { ChatPluginBootstrap } from "@/components/chat-plugin-bootstrap";
-import { ChatReasoningVisibilityController } from "@/components/chat-reasoning-visibility-controller";
+import { DeferredChatMounts } from "@/components/deferred-chat-mounts";
 import { CSSImportEnhancer } from "@/components/css-import-enhancer";
 import { PWAManifestInjector } from "@/components/pwa-manifest-injector";
 import { PWARegistrar } from "@/components/pwa-registrar";
@@ -44,8 +43,7 @@ export default function RootLayout({
         <PWAManifestInjector />
         <PWARegistrar />
         <CSSImportEnhancer />
-        <ChatPluginBootstrap />
-        <ChatReasoningVisibilityController />
+        <DeferredChatMounts />
         <SelfMindScheduler />
         {children}
       </body>
