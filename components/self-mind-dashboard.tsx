@@ -16,6 +16,7 @@ import {
 import {
     countWakesToday,
     isCharacterEnabled,
+    isSelfMindAllowed,
     isQuietHour,
     loadSelfMindStore,
     localDayKey,
@@ -77,6 +78,7 @@ export function SelfMindDashboard() {
 
         const enabledIds = new Set(
             characters
+                .filter(character => isSelfMindAllowed(character.id))
                 .filter(character => isCharacterEnabled(store.config, character.id))
                 .map(character => character.id),
         );

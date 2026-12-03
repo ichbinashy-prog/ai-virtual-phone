@@ -18,6 +18,7 @@ import {
     countWakesToday,
     idleHoursFor,
     isCharacterEnabled,
+    isSelfMindAllowed,
     isQuietHour,
     loadSelfMindStore,
     localDayKey,
@@ -87,7 +88,9 @@ export function SelfMindPanel() {
         const store = loadSelfMindStore();
         setConfig(store.config);
         setRecords(store.records.slice().reverse());
-        const characters = loadCharacters().slice().sort((a, b) => a.name.localeCompare(b.name));
+        const characters = loadCharacters()
+            .filter(character => isSelfMindAllowed(character.id))
+            .sort((a, b) => a.name.localeCompare(b.name));
         if (!sessionsRef.current) {
             try {
                 sessionsRef.current = await chatDb.sessions.toArray();

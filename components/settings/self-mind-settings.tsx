@@ -6,6 +6,7 @@ import { loadCharacters } from "@/lib/character-storage";
 import {
     idleHoursFor,
     isCharacterEnabled,
+    isSelfMindAllowed,
     loadSelfMindStore,
     setCharacterEnabled,
     setCharacterIdleHours,
@@ -19,12 +20,12 @@ import {
  */
 export function SelfMindSettings() {
     const [config, setConfig] = useState<SelfMindConfig>(() => loadSelfMindStore().config);
-    const [characters, setCharacters] = useState(() => loadCharacters());
+    const [characters, setCharacters] = useState(() => loadCharacters().filter(c => isSelfMindAllowed(c.id)));
 
     useEffect(() => {
         // 设置页通常已经在应用里，存储是热的；这里只是防止从别的入口直接打开。
         setConfig(loadSelfMindStore().config);
-        setCharacters(loadCharacters());
+        setCharacters(loadCharacters().filter(c => isSelfMindAllowed(c.id)));
     }, []);
 
     const patch = (next: Partial<SelfMindConfig>) => setConfig(updateSelfMindConfig(next));

@@ -9,6 +9,7 @@ import {
     countWakesToday,
     idleHoursFor,
     isCharacterEnabled,
+    isSelfMindAllowed,
     isQuietHour,
     lastWakeAt,
     loadSelfMindStore,
@@ -216,6 +217,7 @@ export function checkSelfMindDue(
     const idleMinutes = (now - start) / 60000;
     if (isRunning(characterId)) return { due: false, skipped: "already_running", idleMinutes, session };
     if (!config.enabled) return { due: false, skipped: "disabled", idleMinutes, session };
+    if (!isSelfMindAllowed(characterId)) return { due: false, skipped: "disabled", idleMinutes, session };
     if (!isCharacterEnabled(config, characterId)) return { due: false, skipped: "disabled", idleMinutes, session };
     if (idleMinutes < idleHoursFor(config, characterId) * 60) return { due: false, skipped: "not_idle", idleMinutes, session };
     if (isQuietHour(config, now)) return { due: false, skipped: "quiet_hours", idleMinutes, session };
@@ -483,7 +485,7 @@ export async function tickSelfMind(now: number = Date.now()): Promise<SelfMindWa
     const config = loadSelfMindStore().config;
     if (!config.enabled) return [];
     const enabled = Object.entries(config.characters)
-        .filter(([, setting]) => setting?.enabled === true)
+        .filter(([characterId, setting]) => setting?.enabled === true && isSelfMindAllowed(characterId))
         .map(([characterId]) => characterId);
     const outcomes: SelfMindWakeOutcome[] = [];
     for (const characterId of enabled) {

@@ -183,6 +183,16 @@ export function setCharacterIdleHours(characterId: string, idleHours: number | u
     });
 }
 
+/**
+ * 实验期只允许这一个角色有 self mind（Ashley 的 Ghost）。
+ * 其余角色即使旧配置里残留开关，也不出现在界面、不参与计时、不会被叫醒。
+ */
+export const SELF_MIND_ALLOWED_CHARACTERS: readonly string[] = ["char_1791043917367_q4asc"];
+
+export function isSelfMindAllowed(characterId: string): boolean {
+    return SELF_MIND_ALLOWED_CHARACTERS.includes(characterId);
+}
+
 export function isCharacterEnabled(config: SelfMindConfig, characterId: string): boolean {
     return config.characters[characterId]?.enabled === true;
 }
