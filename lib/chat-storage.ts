@@ -54,8 +54,10 @@ export type ChatSession = {
     collapseBilingualTranslation?: boolean;
     /** 丢弃角色输出的无效表情包（名称不在角色表情包与内置表情中时直接滤除该消息） */
     discardInvalidStickers?: boolean;
-    /** 快捷回应：双击角色消息时出现的三个表情，也是角色能贴的三个；空 = 💗❕💦 */
+    /** 快捷回应：双击角色消息时出现的三个表情；空 = 💗❕💦 */
     quickReactions?: string[];
+    /** 角色能贴的表情（不限数量，和快捷回应分开）；空 = 💗❕💦 */
+    charReactions?: string[];
     /** 回应小方框里显示数量（💗 1）；默认不显示 */
     showReactionCount?: boolean;
     bilingualTranslationPrompt?: string;
