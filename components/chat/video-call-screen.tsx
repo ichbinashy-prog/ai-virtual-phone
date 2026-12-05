@@ -106,12 +106,14 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     const cameraEnabledRef = useRef<boolean>(false);
     const videoElRef = useRef<HTMLVideoElement | null>(null);
     const isSpeakerMutedRef = useRef<boolean>(false);
+    const isMutedRef = useRef<boolean>(false);
     const _initUi = resolveUserIdentity(session.contactId, "chat");
     const userNameRef = useRef<string>(_initUi?.name || "你");
     const userAvatarRef = useRef<string | null>(_initUi?.avatarUrl || null);
 
     useEffect(() => { stateRef.current = callState; }, [callState]);
     useEffect(() => { minimizedRef.current = minimized; }, [minimized]);
+    useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
 
     // 缩小为悬浮窗：冻结通话——停止监听、打断在播放的语音（摄像头继续保留，方便恢复时不用重新申请权限）
     useEffect(() => {
@@ -488,34 +490,53 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
         setInterimText(""); interimTextRef.current = "";
 
+        let handled = false;
+        let restarts = 0;
+        const scheduleRestart = (delay = 400) => {
+            if (restarts >= 8) return;
+            restarts += 1;
+            window.setTimeout(() => {
+                if (stateRef.current === "IDLE" && !minimizedRef.current && !isMutedRef.current) {
+                    startListening();
+                }
+            }, delay);
+        };
+
         const stt = createSTTSession({
             onInterim: (text) => {
+                restarts = 0;
                 setInterimText(text); interimTextRef.current = text;
                 if (stateRef.current === "IDLE") setCallState("USER_SPEAKING");
             },
             onFinal: (text) => {
+                handled = true;
                 sttRef.current = null;
                 if (text.trim()) runConversationTurn(text.trim());
-                else { setInterimText(""); setCallState("IDLE"); }
+                else { setInterimText(""); setCallState("IDLE"); scheduleRestart(); }
             },
             onError: () => {
+                handled = true;
                 sttRef.current = null; setInterimText("");
                 showSttCompatibilityWarning();
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") setCallState("IDLE");
+                scheduleRestart();
             },
             onNoSpeech: () => {
+                handled = true;
                 sttRef.current = null;
                 showSttCompatibilityWarning();
                 if (stateRef.current === "IDLE" || stateRef.current === "USER_SPEAKING") {
-                    setTimeout(() => { if (stateRef.current === "IDLE") startListening(); }, 300);
+                    scheduleRestart(300);
                 }
             },
             onEnd: () => {
+                if (handled) return;
+                handled = true;
                 sttRef.current = null;
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") {
                     const fallback = interimTextRef.current;
                     if (fallback.trim()) runConversationTurn(fallback.trim());
-                    else { setInterimText(""); setCallState("IDLE"); }
+                    else { setInterimText(""); setCallState("IDLE"); scheduleRestart(); }
                 }
             },
         }, "zh-CN");

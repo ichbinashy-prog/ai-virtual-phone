@@ -95,6 +95,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const minimizedRef = useRef(false);
     const stateRef = useRef<string>("CONNECTING");
     const interimTextRef = useRef<string>("");  // ref 版本，闭包安全
+    const isMutedRef = useRef<boolean>(false);
     const sttWarningShownRef = useRef(false);
     const subtitleScrollRef = useRef<HTMLDivElement>(null);
     const messagesRef = useRef<ChatMessage[]>([]);
@@ -104,6 +105,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     // Keep refs in sync
     useEffect(() => { stateRef.current = callState; }, [callState]);
     useEffect(() => { minimizedRef.current = minimized; }, [minimized]);
+    useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
 
     // 缩小为悬浮窗：冻结通话——停止监听、打断在播放的语音
     useEffect(() => {
@@ -441,8 +443,24 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         setInterimText("");
         interimTextRef.current = "";
 
+        // 识别因静音自然结束/出错时，状态常常已经是 IDLE，setCallState("IDLE") 不会
+        // 触发重渲染，自动监听 effect 也就不会再跑；必须在这里显式续上，否则第二句
+        // 开始前麦克风就已经死了（iOS Safari 尤其明显）。
+        let handled = false;
+        let restarts = 0;
+        const scheduleRestart = (delay = 400) => {
+            if (restarts >= 8) return;
+            restarts += 1;
+            window.setTimeout(() => {
+                if (stateRef.current === "IDLE" && !minimizedRef.current && !isMutedRef.current) {
+                    startListening();
+                }
+            }, delay);
+        };
+
         const stt = createSTTSession({
             onInterim: (text) => {
+                restarts = 0;
                 setInterimText(text);
                 interimTextRef.current = text;
                 // 有中间结果 → 切到 USER_SPEAKING
@@ -451,16 +469,19 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 }
             },
             onFinal: (text) => {
+                handled = true;
                 sttRef.current = null;
                 if (text.trim()) {
                     runConversationTurn(text.trim());
                 } else {
                     setInterimText("");
                     setCallState("IDLE");
+                    scheduleRestart();
                 }
             },
             onError: (error) => {
                 console.warn("[VoiceCall] STT error:", error);
+                handled = true;
                 sttRef.current = null;
                 setInterimText("");
                 showSttCompatibilityWarning();
@@ -468,21 +489,20 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") {
                     setCallState("IDLE");
                 }
+                scheduleRestart();
             },
             onNoSpeech: () => {
                 // 没检测到语音 → 静默重新开始监听
+                handled = true;
                 sttRef.current = null;
                 showSttCompatibilityWarning();
                 if (stateRef.current === "IDLE" || stateRef.current === "USER_SPEAKING") {
-                    // 短暂延迟后重启，避免快速循环
-                    setTimeout(() => {
-                        if (stateRef.current === "IDLE") {
-                            startListening();
-                        }
-                    }, 300);
+                    scheduleRestart(300);
                 }
             },
             onEnd: () => {
+                if (handled) return;
+                handled = true;
                 // 没有 finalText 也没有 no-speech → 用 interimRef 兜底
                 sttRef.current = null;
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") {
@@ -492,6 +512,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     } else {
                         setInterimText("");
                         setCallState("IDLE");
+                        scheduleRestart();
                     }
                 }
             },
