@@ -1468,11 +1468,13 @@ function StickerBubble({ msg, characterId }: { msg: ChatMessage; characterId?: s
 
 function QuoteBubble({ msg, displayContent, defaultTranslationExpanded = false }: { msg: ChatMessage; displayContent?: string; defaultTranslationExpanded?: boolean }) {
     const d = msg.mediaData;
+    // 只留原语言那一半（角色消息是「英文|中文」），避免预览里混进译文和分隔符
+    const quoteText = (d?.quotePreview ?? "").split("|")[0].trim();
     return (
-        <div className="chat-quote-message max-w-full">
-            {d?.quotePreview && (
-                <div className="chat-quote-preview bg-black/[0.06] border-l-[3px] border-l-black/15 px-2.5 py-1.5 ts-12 text-[var(--c-icon)] mb-1.5 rounded-r-[6px] truncate max-w-full">
-                    {d.quotePreview}
+        <div className="chat-quote-message min-w-0 max-w-full">
+            {quoteText && (
+                <div className="chat-quote-preview bg-black/[0.06] border-l-[3px] border-l-black/15 px-2.5 py-1.5 ts-12 text-[var(--c-icon)] mb-1.5 rounded-r-[6px] line-clamp-2 break-words max-w-full">
+                    {quoteText}
                 </div>
             )}
             {msg.content && <TextBubble content={displayContent ?? msg.content} defaultTranslationExpanded={defaultTranslationExpanded} />}
