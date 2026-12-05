@@ -2532,6 +2532,15 @@
 }
 
 /* ── Input textarea ── */
+
+/* iOS：输入框字号小于 16px 时，聚焦会自动把整个页面放大。手机上强制不低于 16px。 */
+@media (max-width: 600px) {
+  .chat-input-textarea,
+  .chat-input-bar .chat-input-textarea,
+  .imessage-input-textarea {
+    font-size: max(16px, calc(14.4px*var(--app-text-scale,1)));
+  }
+}
 .chat-input-textarea {
   border: none;
   outline: none;
