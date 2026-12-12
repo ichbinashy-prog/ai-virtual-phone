@@ -19,7 +19,7 @@ const HIDDEN_BLOCK_TAGS = ["状态栏", "内心"] as const;
 /** 线上思维链可能直接混在正文增量里，绝不能让 TTS 念出来。 */
 const THINKING_TAGS = ["thinking", "thought", "think", "reasoning", "思考", "思维链"] as const;
 
-const STRONG_END = new Set(["。", "！", "？", "!", "?", "；", ";"]);
+const STRONG_END = new Set(["。", "！", "？", "!", "?"]);
 /** 软边界：模型很少按句号断句时，逗号也要能提前开口，否则要等整段说完。 */
 const SOFT_END = new Set(["，", ","]);
 const ELLIPSIS = "…";
@@ -148,8 +148,9 @@ function splitCompletedSentences(text: string, flush: boolean): SentenceSlice {
 
     // 不在逗号处主动断句：TTS 每段都会重置语调，切在句子中间会忽高忽低。
     // 只有遇到句号/问号/感叹号/分号才开口；逗号只作为超长段的候选切点。
-    // 没有句末标点的长段落，最多攒到 64 个字强制切一刀。
-    const MAX_CHUNK_CHARS = 64;
+    // 英文长句按 64 字切会把从句拦腰截断；中文 64 字也偏短。
+    // 只有真的没有句末标点时才强制切，阈值放宽到 160 字。
+    const MAX_CHUNK_CHARS = 160;
 
     const push = (end: number) => {
         const sentence = text.slice(segmentStart, end).trim();

@@ -28,8 +28,7 @@ import { resolveElevenLabsSttConfig, type ElevenLabsSttConfig } from "@/lib/voic
 
 // 通话场景优先低延迟：ElevenLabs 的 v3 / multilingual_v2 单句合成太慢，
 // 实时对话统一走 Flash v2.5（保留同一个 voice ID，音色不变）。
-const CALL_ELEVENLABS_MODEL = "eleven_v4_turbo";
-const FAST_ELEVENLABS_MODELS = new Set(["eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_v4_turbo"]);
+const CALL_ELEVENLABS_MODEL = "eleven_v3";
 // 通话里 Flash 偏冲：放慢一点、提高稳定性，声音更收。
 const CALL_SPEECH_SPEED = 0.9;
 const CALL_STABILITY = 0.8;
@@ -403,7 +402,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         const callVoiceConfig = voiceConfig?.provider === "ElevenLabs"
             ? {
                 ...voiceConfig,
-                model: FAST_ELEVENLABS_MODELS.has(voiceConfig.model || "") ? voiceConfig.model : CALL_ELEVENLABS_MODEL,
+                model: CALL_ELEVENLABS_MODEL,
                 speechSpeed: Math.min(voiceConfig.speechSpeed ?? 1, CALL_SPEECH_SPEED),
                 elevenLabs: {
                     ...voiceConfig.elevenLabs,
