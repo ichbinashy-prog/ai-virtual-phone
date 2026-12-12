@@ -30,6 +30,9 @@ import { resolveElevenLabsSttConfig, type ElevenLabsSttConfig } from "@/lib/voic
 // 实时对话统一走 Flash v2.5（保留同一个 voice ID，音色不变）。
 const CALL_ELEVENLABS_MODEL = "eleven_flash_v2_5";
 const FAST_ELEVENLABS_MODELS = new Set(["eleven_flash_v2_5", "eleven_turbo_v2_5"]);
+// 通话里 Flash 偏冲：放慢一点、提高稳定性，声音更收。
+const CALL_SPEECH_SPEED = 0.9;
+const CALL_STABILITY = 0.8;
 
 // ── Types ───────────────────────────────────────────
 
@@ -397,8 +400,16 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
         const previousState = getLatestCharacterStateValues(session.contactId);
         const voiceConfig = resolveVoiceConfig(session.contactId);
-        const callVoiceConfig = voiceConfig?.provider === "ElevenLabs" && !FAST_ELEVENLABS_MODELS.has(voiceConfig.model || "")
-            ? { ...voiceConfig, model: CALL_ELEVENLABS_MODEL }
+        const callVoiceConfig = voiceConfig?.provider === "ElevenLabs"
+            ? {
+                ...voiceConfig,
+                model: FAST_ELEVENLABS_MODELS.has(voiceConfig.model || "") ? voiceConfig.model : CALL_ELEVENLABS_MODEL,
+                speechSpeed: Math.min(voiceConfig.speechSpeed ?? 1, CALL_SPEECH_SPEED),
+                elevenLabs: {
+                    ...voiceConfig.elevenLabs,
+                    stability: Math.max(voiceConfig.elevenLabs?.stability ?? 0.5, CALL_STABILITY),
+                },
+            }
             : voiceConfig;
         const speechBuffer = new StreamingSpeechBuffer();
         let rawStreamText = "";
