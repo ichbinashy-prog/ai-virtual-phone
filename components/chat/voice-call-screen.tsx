@@ -27,11 +27,11 @@ import { extractSpeechText, StreamingSpeechBuffer } from "@/lib/voice/speech-str
 import { createVadSttSession, isVadSttSupported } from "@/lib/voice/vad-stt";
 import { resolveElevenLabsSttConfig, type ElevenLabsSttConfig } from "@/lib/voice/elevenlabs-stt";
 
-// 通话场景优先低延迟：ElevenLabs 的 v3 / multilingual_v2 单句合成太慢，
-// 实时对话统一走 Flash v2.5（保留同一个 voice ID，音色不变）。
-const CALL_ELEVENLABS_MODEL = "eleven_flash_v2_5";
-// 通话里 Flash 偏冲：放慢一点、提高稳定性，声音更收。
-const CALL_SPEECH_SPEED = 0.9;
+// 通话场景优先实时：v3 / multilingual_v2 单句合成太慢，Flash 又偏薄，
+// 折中走 Turbo v2.5（音色不变，延迟比 Flash 多约 100ms）。
+const CALL_ELEVENLABS_MODEL = "eleven_turbo_v2_5";
+// Turbo 默认语速仍偏快：放慢到 0.85，稳定性保持 0.8 收住情绪。
+const CALL_SPEECH_SPEED = 0.85;
 const CALL_STABILITY = 0.8;
 
 // ── Types ───────────────────────────────────────────
@@ -923,7 +923,10 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             <CallVolumeControl />
 
             {debugLine && (
-                <div className="pointer-events-none absolute left-2 top-[calc(env(safe-area-inset-top)+8px)] z-[120] rounded bg-black/65 px-2 py-1 font-mono text-[10px] leading-tight text-white/85">
+                <div
+                    className="pointer-events-none absolute right-2 z-[120] max-w-[74vw] rounded bg-black/65 px-2 py-1 text-right font-mono text-[10px] leading-tight text-white/85"
+                    style={{ bottom: "calc(env(safe-area-inset-bottom) + 112px)" }}
+                >
                     {debugLine}
                 </div>
             )}
