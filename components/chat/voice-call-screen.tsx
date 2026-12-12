@@ -521,10 +521,18 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             }, 100);
         };
 
+        // 2w 是「近期对话」的预算，system（角色卡/记忆/世界书）另算，别把记忆挤没。
+        const systemTokens = promptSnapshot.llmMessages.reduce((sum, message) => {
+            if (message.role !== "system") return sum;
+            const content = typeof message.content === "string"
+                ? message.content
+                : JSON.stringify(message.content ?? "");
+            return sum + estimateTokens(content);
+        }, 0);
         const prebuiltPrompt = () => {
             const messages = trimPromptToTokenBudget(
                 [...promptSnapshot.llmMessages, ...callTurnsRef.current],
-                20000,
+                20000 + systemTokens,
             );
             ctxTokens = messages.reduce((sum, message) => {
                 const content = typeof message.content === "string"
