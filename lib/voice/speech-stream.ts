@@ -21,7 +21,7 @@ const THINKING_TAGS = ["thinking", "thought", "think", "reasoning", "思考", "�
 
 const STRONG_END = new Set(["。", "！", "？", "!", "?", "；", ";"]);
 /** 软边界：模型很少按句号断句时，逗号也要能提前开口，否则要等整段说完。 */
-const SOFT_END = new Set(["，", ",", "、"]);
+const SOFT_END = new Set(["，", ","]);
 const ELLIPSIS = "…";
 const CLOSERS = new Set(['"', "”", "’", "」", "』", "】", "）", ")", "]", "》"]);
 const HTML_LIKE = /<\/?(?:style|script|div|span|p|br|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6]|img|a|section|article|svg|path|body|html)\b/i;
@@ -146,10 +146,10 @@ function splitCompletedSentences(text: string, flush: boolean): SentenceSlice {
     let lastSoft = -1;
     let lastSpace = -1;
 
-    // 一个中文分句到 12 个字左右就够 TTS 开口；再长就等太久。
-    const MIN_SOFT_CHUNK = 12;
-    // 没有逗号/句号的长段落，最多攒到 48 个字强制切一刀，避免整段憋到最后。
-    const MAX_CHUNK_CHARS = 48;
+    // 不在逗号处主动断句：TTS 每段都会重置语调，切在句子中间会忽高忽低。
+    // 只有遇到句号/问号/感叹号/分号才开口；逗号只作为超长段的候选切点。
+    // 没有句末标点的长段落，最多攒到 64 个字强制切一刀。
+    const MAX_CHUNK_CHARS = 64;
 
     const push = (end: number) => {
         const sentence = text.slice(segmentStart, end).trim();
@@ -179,11 +179,7 @@ function splitCompletedSentences(text: string, flush: boolean): SentenceSlice {
         }
 
         if (SOFT_END.has(text[i])) {
-            if (i + 1 - segmentStart >= MIN_SOFT_CHUNK) {
-                push(i + 1);
-                i += 1;
-                continue;
-            }
+            // 只记位置，等真的超长时再从这里切；正常情况继续等句末标点。
             lastSoft = i;
         } else if (text[i] === " ") {
             lastSpace = i;
