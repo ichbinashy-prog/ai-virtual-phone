@@ -109,6 +109,8 @@ export function createSpeechQueue(options: SpeechQueueOptions): SpeechQueue {
                 if (stopped) return;
 
                 head++;
+                // 上一句开始播时立刻预取下一句，别等播完再合成。
+                startSynthesis();
                 if (blob) {
                     playing = true;
                     if (!playedAny) {
