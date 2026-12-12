@@ -6,8 +6,9 @@ import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-st
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse } from "@/lib/rich-message-parser";
-import { generateChatCompletion, flattenCompletionResult, ChatEngineError } from "@/lib/chat-engine";
+import { buildChatPromptMessages, generateChatCompletion, flattenCompletionResult, trimPromptToTokenBudget, ChatEngineError, type ChatPromptSnapshot } from "@/lib/chat-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
+import { estimateTokens } from "@/lib/token-counter";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTCallbacks, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive, suspendTtsAudio } from "@/lib/tts-service";
@@ -28,7 +29,7 @@ import { resolveElevenLabsSttConfig, type ElevenLabsSttConfig } from "@/lib/voic
 
 // 通话场景优先低延迟：ElevenLabs 的 v3 / multilingual_v2 单句合成太慢，
 // 实时对话统一走 Flash v2.5（保留同一个 voice ID，音色不变）。
-const CALL_ELEVENLABS_MODEL = "eleven_v3";
+const CALL_ELEVENLABS_MODEL = "eleven_flash_v2_5";
 // 通话里 Flash 偏冲：放慢一点、提高稳定性，声音更收。
 const CALL_SPEECH_SPEED = 0.9;
 const CALL_STABILITY = 0.8;
@@ -122,10 +123,21 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const sttWarningShownRef = useRef(false);
     const subtitleScrollRef = useRef<HTMLDivElement>(null);
     const messagesRef = useRef<ChatMessage[]>([]);
+    // 通话上下文快照：开始时组装一次，之后只追加本通电话的 user/assistant。
+    const promptSnapshotRef = useRef<ChatPromptSnapshot | null>(null);
+    const promptSnapshotPromiseRef = useRef<Promise<ChatPromptSnapshot> | null>(null);
+    const callTurnsRef = useRef<ChatMessage[]>([]);
     const _initUi = resolveUserIdentity(session.contactId, "chat");
     const userNameRef = useRef<string>(_initUi?.name || "你");
 
     // Keep refs in sync
+    useEffect(() => {
+        // 换会话时丢弃上一通电话的快照
+        promptSnapshotRef.current = null;
+        promptSnapshotPromiseRef.current = null;
+        callTurnsRef.current = [];
+    }, [session.id]);
+
     useEffect(() => { stateRef.current = callState; }, [callState]);
     useEffect(() => { minimizedRef.current = minimized; }, [minimized]);
     useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
@@ -372,6 +384,24 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
     // ── Full conversation turn ──────────────────────
 
+    const ensurePromptSnapshot = useCallback((): Promise<ChatPromptSnapshot> => {
+        if (promptSnapshotRef.current) return Promise.resolve(promptSnapshotRef.current);
+        if (!promptSnapshotPromiseRef.current) {
+            promptSnapshotPromiseRef.current = buildChatPromptMessages(
+                session,
+                messagesRef.current,
+                { appTags: ["chat", "voice"], voiceContext: true },
+            ).then(snapshot => {
+                promptSnapshotRef.current = snapshot;
+                return snapshot;
+            }).catch(error => {
+                promptSnapshotPromiseRef.current = null;
+                throw error;
+            });
+        }
+        return promptSnapshotPromiseRef.current;
+    }, [session]);
+
     const runConversationTurn = useCallback(async (userText?: string) => {
         // 同一时间只保留一轮：旧轮次的流与播放全部作废
         turnAbortRef.current?.abort();
@@ -379,6 +409,9 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         turnAbortRef.current = turnAbort;
         speechQueueRef.current?.stop();
         speechQueueRef.current = null;
+
+        // 0. 首次通话轮先把 prompt 快照建好，避免用户消息被算进快照又追加一次
+        const promptSnapshot = await ensurePromptSnapshot();
 
         // 1. Save user message (skip for initial greeting)
         if (userText) {
@@ -388,6 +421,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 content: userText,
             });
             messagesRef.current = [...messagesRef.current, userMsg];
+            callTurnsRef.current = [...callTurnsRef.current, userMsg];
 
             // Add user subtitle
             setSubtitles(prev => [...prev, { id: userMsg.id, role: "user", text: userText }]);
@@ -424,12 +458,14 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         let deltaCount = 0;
         let usedFallback = false;
         let lastTtsMs = 0;
+        let ctxTokens = 0;
         const paintDebug = (ttsMs?: number) => {
             if (!debugEnabledRef.current) return;
             if (ttsMs) lastTtsMs = ttsMs;
             const at = (t: number) => t ? `${((t - turnStart) / 1000).toFixed(2)}s` : "—";
             const tts = lastTtsMs ? ` · TTS ${(lastTtsMs / 1000).toFixed(2)}s` : "";
-            setDebugLine(`流式${at(firstDeltaAt)} · 首句${at(firstSentenceAt)} · 首声${at(firstAudioAt)}${tts} · delta ${deltaCount}${usedFallback ? " · 回退整段" : ""}`);
+            const ctx = ctxTokens ? ` · ctx ${(ctxTokens / 1000).toFixed(1)}k` : "";
+            setDebugLine(`流式${at(firstDeltaAt)} · 首句${at(firstSentenceAt)} · 首声${at(firstAudioAt)}${tts} · delta ${deltaCount}${ctx}${usedFallback ? " · 回退整段" : ""}`);
         };
 
         const queue = callVoiceConfig ? createSpeechQueue({
@@ -485,6 +521,20 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             }, 100);
         };
 
+        const prebuiltPrompt = () => {
+            const messages = trimPromptToTokenBudget(
+                [...promptSnapshot.llmMessages, ...callTurnsRef.current],
+                20000,
+            );
+            ctxTokens = messages.reduce((sum, message) => {
+                const content = typeof message.content === "string"
+                    ? message.content
+                    : JSON.stringify(message.content ?? "");
+                return sum + estimateTokens(content);
+            }, 0);
+            return { ...promptSnapshot, llmMessages: messages };
+        };
+
         try {
             let aiResponseText: string;
             try {
@@ -492,7 +542,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 aiResponseText = flattenCompletionResult(await generateChatCompletion(
                     { ...session, streamOnline: true },
                     messagesRef.current,
-                    { appTags: ["chat", "voice"], signal: turnAbort.signal },
+                    { appTags: ["chat", "voice"], signal: turnAbort.signal, prebuiltPrompt: prebuiltPrompt() },
                     {
                         onStreamDelta: (delta) => {
                             rawStreamText += delta;
@@ -514,7 +564,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     aiResponseText = flattenCompletionResult(await generateChatCompletion(
                         session,
                         messagesRef.current,
-                        { appTags: ["chat", "voice"], signal: turnAbort.signal },
+                        { appTags: ["chat", "voice"], signal: turnAbort.signal, prebuiltPrompt: prebuiltPrompt() },
                     ));
                 } else {
                     throw error;
@@ -539,6 +589,16 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             // 4. Process response (落库/状态值/正式字幕仍按整段走)
             const { cleanParts } = processAIResponse(aiResponseText);
             const displayText = cleanParts.join("\n");
+            if (displayText) {
+                callTurnsRef.current = [...callTurnsRef.current, {
+                    id: `call-ai-${Date.now()}`,
+                    sessionId: session.id,
+                    role: "assistant",
+                    content: displayText,
+                    status: "sent",
+                    createdAt: new Date().toISOString(),
+                }];
+            }
 
             if (!displayText) {
                 if (previewSubtitleId) {
