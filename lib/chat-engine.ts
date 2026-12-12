@@ -35,6 +35,7 @@ import {
     resolveUserIdentity,
 } from "./settings-storage";
 import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMContentPart } from "./llm-prompt-assembler";
+import { estimateTokens } from "./token-counter";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { getStatusRegionConfig, resolveStatusRegionSection, resolveStatusRegionExampleLine, resolveStatusRegionComposition, resolveStatusRegionFullExample } from "./chat-status-region";
 import {
@@ -346,7 +347,36 @@ export type DebugPromptRequestOptions = {
     debugSessionId?: string;
 };
 
-type ChatPromptBuildOptions = {
+export type ChatPromptSnapshot = {
+    llmMessages: LLMMessage[];
+    character: Character;
+    config: ApiConfig;
+    preset: PresetConfig | null;
+    regexes: RegexConfig[];
+    userIdentity: ReturnType<typeof resolveUserIdentity>;
+    toolsEnabled: boolean;
+};
+
+/** 保留全部 system 消息，从最旧的非 system 消息开始裁，直到估算 token 回到预算内。 */
+export function trimPromptToTokenBudget(messages: LLMMessage[], maxTokens: number): LLMMessage[] {
+    const messageText = (message: LLMMessage) => typeof message.content === "string"
+        ? message.content
+        : JSON.stringify(message.content ?? "");
+    let total = messages.reduce((sum, message) => sum + estimateTokens(messageText(message)), 0);
+    if (maxTokens <= 0 || total <= maxTokens) return messages;
+    const out = messages.slice();
+    const keepLast = [...out].reverse().find(message => message.role !== "system");
+    for (let i = 0; i < out.length && total > maxTokens; i += 1) {
+        const message = out[i];
+        if (message.role === "system" || message === keepLast) continue;
+        total -= estimateTokens(messageText(message));
+        out.splice(i, 1);
+        i -= 1;
+    }
+    return out;
+}
+
+export type ChatPromptBuildOptions = {
     followUpCount?: number;
     followUpDelay?: number;
     timedWakeElapsedMinutes?: number;
@@ -362,6 +392,10 @@ type ChatPromptBuildOptions = {
     activateAllWorldBooks?: boolean;
     toolsAllowed?: boolean;
     forceEnableTools?: boolean;
+    /** 通话模式：近期历史压到 20k，长期记忆只取最近 6k，不做向量召回。 */
+    voiceContext?: boolean;
+    /** 由 buildChatPromptMessages 预先组装好的快照；提供时跳过重复组装。 */
+    prebuiltPrompt?: ChatPromptSnapshot;
 };
 
 function matchesPromptProfileRef(prompt: { identifier: string; name?: string }, refs: Set<string>): boolean {
@@ -1767,15 +1801,7 @@ export async function buildChatPromptMessages(
     session: ChatSession,
     history: ChatMessage[],
     options?: ChatPromptBuildOptions,
-): Promise<{
-    llmMessages: LLMMessage[];
-    character: Character;
-    config: ApiConfig;
-    preset: PresetConfig | null;
-    regexes: RegexConfig[];
-    userIdentity: ReturnType<typeof resolveUserIdentity>;
-    toolsEnabled: boolean;
-}> {
+): Promise<ChatPromptSnapshot> {
     const chars = loadCharacters();
     const character = chars.find(c => c.id === session.contactId);
     if (!character) throw new ChatEngineError(`Character not found: ${session.contactId}`);
@@ -1835,6 +1861,10 @@ export async function buildChatPromptMessages(
     const promptTimeContext = buildCharacterTimeContext(character.timeZone, now);
     const promptTimestampOptions = getPromptTimestampOptionsForTimeContext(promptTimeContext);
     const memConfig = loadMemoryConfig();
+    // 通话是实时场景：长期记忆只保留最近 6k，且不走 embedding 召回（否则会慢在检索上）。
+    const promptMemConfig = options?.voiceContext
+        ? { ...memConfig, longTermTokenBudget: 6000, vectorRecallEnabled: false }
+        : memConfig;
     const isOfflineMode = options?.appTags?.includes("offline") === true;
     const effectiveAppTags = mergeAppTags(options?.appTags, promptProfile?.appTags, resolvedAppId);
     const toolsAllowed = options?.toolsAllowed !== false && !isOfflineMode;
@@ -1848,6 +1878,7 @@ export async function buildChatPromptMessages(
         includeNativeToolHistory: usesNativeActions,
         excludeOfflineSessionId: options?.excludeOfflineSessionId,
         promptTimestampOptions,
+        shortTermTokenBudget: options?.voiceContext ? 20000 : undefined,
     });
     const promptHistory = applyVisionImagePromptLimit(
         truncatedHistory.map(msg => ({ ...msg })),
@@ -1861,7 +1892,7 @@ export async function buildChatPromptMessages(
     }
 
     const [memResults, coreResults, musicLocal, musicCloud] = await Promise.all([
-        retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig).catch(() => null),
+        retrieveMemoriesForPrompt(character.id, wbActivationContext, promptMemConfig).catch(() => null),
         retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => null),
         buildMusicLocalMacro(),
         buildMusicCloudMacro(),
@@ -1948,7 +1979,8 @@ export async function buildChatPromptMessages(
             content: "本次自定义 APP AI 任务只输出严格 JSON。不要输出 Markdown 代码块、解释文字或聊天富媒体指令。",
         });
     }
-    appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
+    // 通话快照后续会追加真实的 user/assistant，不能先塞一条「继续生成」的 user 提示。
+    if (!options?.voiceContext) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled };
 }
@@ -2515,7 +2547,8 @@ async function generateChatCompletionCore(
     callbacks: ChatCompletionCallbacks | undefined,
     bailoutRef: ReplyBailoutRef,
 ): Promise<ChatCompletionResult> {
-    const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, history, options);
+    const built = options?.prebuiltPrompt ?? await buildChatPromptMessages(session, history, options);
+    const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = built;
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
 
     // 追问有自己的排期时兜底（followup:key），这里只为普通回复生成挂单。
