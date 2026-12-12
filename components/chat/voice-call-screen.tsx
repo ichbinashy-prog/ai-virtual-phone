@@ -9,19 +9,27 @@ import { parseAIResponse } from "@/lib/rich-message-parser";
 import { generateChatCompletion, flattenCompletionResult, ChatEngineError } from "@/lib/chat-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
-import { createSTTSession, type STTSession } from "@/lib/stt-service";
-import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
+import { createSTTSession, type STTCallbacks, type STTSession } from "@/lib/stt-service";
+import { resolveVoiceConfig, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
-import { splitBilingualText } from "@/lib/bilingual-text";
 import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
 import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHidden } from "./call-stt-warning-dialog";
 import { isAndroidBrowser, isIOSDevice } from "./voice-input-platform";
 import { CallVolumeControl } from "./call-volume-control";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
+import { createSpeechQueue, type SpeechQueue } from "@/lib/voice/speech-queue";
+import { extractSpeechText, StreamingSpeechBuffer } from "@/lib/voice/speech-stream";
+import { createVadSttSession, isVadSttSupported } from "@/lib/voice/vad-stt";
+import { resolveElevenLabsSttConfig, type ElevenLabsSttConfig } from "@/lib/voice/elevenlabs-stt";
+
+// 通话场景优先低延迟：ElevenLabs 的 v3 / multilingual_v2 单句合成太慢，
+// 实时对话统一走 Flash v2.5（保留同一个 voice ID，音色不变）。
+const CALL_ELEVENLABS_MODEL = "eleven_flash_v2_5";
+const FAST_ELEVENLABS_MODELS = new Set(["eleven_flash_v2_5", "eleven_turbo_v2_5"]);
 
 // ── Types ───────────────────────────────────────────
 
@@ -53,13 +61,6 @@ type VoiceCallScreenProps = {
     onRestore?: () => void;
 };
 
-function stripBilingualForSpeech(text: string): string {
-    return text
-        .split("\n")
-        .map(line => splitBilingualText(line)?.original || line)
-        .join("\n");
-}
-
 // ── Component ───────────────────────────────────────
 
 export function VoiceCallScreen({ session, character, onEnd, onConnect, initiator = "user", minimized = false, onMinimize, onRestore }: VoiceCallScreenProps) {
@@ -68,6 +69,18 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     // 没配 OpenAI 兼容识别时回落旧行为（安卓=文字输入）。
     const iosDeviceRef = useRef(isIOSDevice());
     const iosDevice = iosDeviceRef.current;
+    // iOS 不再用 Web Speech：播放后 start() 会被 WebKit 静默挂死。改用
+    // MediaRecorder 录一句 + Scribe 转写；没有 ElevenLabs 配置时仍回落旧逻辑。
+    const vadSttConfigRef = useRef<ElevenLabsSttConfig | null | undefined>(undefined);
+    if (vadSttConfigRef.current === undefined) {
+        // ?stt=legacy 强制回旧 Web Speech，线上出问题时可以不带新代码回退
+        const forceLegacy = typeof window !== "undefined"
+            && new URLSearchParams(window.location.search).get("stt") === "legacy";
+        vadSttConfigRef.current = iosDevice && !forceLegacy && isVadSttSupported()
+            ? resolveElevenLabsSttConfig(session.contactId)
+            : null;
+    }
+    const vadSttConfig = vadSttConfigRef.current;
     const holdToTalkRef = useRef(
         !iosDeviceRef.current && isCallRecordingSupported() && resolveCloudSttConfig(session.contactId) !== null,
     );
@@ -86,16 +99,19 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const [typedText, setTypedText] = useState("");
     const [bgImageResolved, setBgImageResolved] = useState<string | null>(null);
     const [showSttWarning, setShowSttWarning] = useState(false);
+    const [debugLine, setDebugLine] = useState("");
+    const debugEnabledRef = useRef(typeof window !== "undefined" && new URLSearchParams(window.location.search).has("voiceDebug"));
 
     const sttRef = useRef<STTSession | null>(null);
-    const audioAbortRef = useRef<(() => void) | null>(null);
+    const speechQueueRef = useRef<SpeechQueue | null>(null);
+    const turnAbortRef = useRef<AbortController | null>(null);
     const timerRef = useRef<NodeJS.Timeout | null>(null);
     const callStartRef = useRef<number>(0);
     const pausedAtRef = useRef<number | null>(null);
     const minimizedRef = useRef(false);
+    const isMutedRef = useRef(false);
     const stateRef = useRef<string>("CONNECTING");
     const interimTextRef = useRef<string>("");  // ref 版本，闭包安全
-    const isMutedRef = useRef<boolean>(false);
     const sttWarningShownRef = useRef(false);
     const subtitleScrollRef = useRef<HTMLDivElement>(null);
     const messagesRef = useRef<ChatMessage[]>([]);
@@ -112,7 +128,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         if (!minimized) return;
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
         setInterimText("");
-        if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
+        speechQueueRef.current?.stop();
+        speechQueueRef.current = null;
         if (window.speechSynthesis) window.speechSynthesis.cancel();
     }, [minimized]);
 
@@ -137,8 +154,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         setCallAudioSessionActive(true);
         return () => {
             stateRef.current = "ENDED";
+            turnAbortRef.current?.abort();
+            turnAbortRef.current = null;
             if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
-            if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
+            speechQueueRef.current?.stop();
+            speechQueueRef.current = null;
             setCallAudioSessionActive(false);
         };
     }, []);
@@ -346,6 +366,13 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     // ── Full conversation turn ──────────────────────
 
     const runConversationTurn = useCallback(async (userText?: string) => {
+        // 同一时间只保留一轮：旧轮次的流与播放全部作废
+        turnAbortRef.current?.abort();
+        const turnAbort = new AbortController();
+        turnAbortRef.current = turnAbort;
+        speechQueueRef.current?.stop();
+        speechQueueRef.current = null;
+
         // 1. Save user message (skip for initial greeting)
         if (userText) {
             const userMsg = pushChatMessage({
@@ -363,68 +390,179 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         setCallState("PROCESSING");
         setInterimText("");
 
+        const previousState = getLatestCharacterStateValues(session.contactId);
+        const voiceConfig = resolveVoiceConfig(session.contactId);
+        const callVoiceConfig = voiceConfig?.provider === "ElevenLabs" && !FAST_ELEVENLABS_MODELS.has(voiceConfig.model || "")
+            ? { ...voiceConfig, model: CALL_ELEVENLABS_MODEL }
+            : voiceConfig;
+        const speechBuffer = new StreamingSpeechBuffer();
+        let rawStreamText = "";
+        let previewTimer = 0;
+        let previewSubtitleId: string | null = null;
+        let previewText = "";
+
+        // 临时诊断：?voiceDebug=1 时在左上角显示"首字/首句/首声"时间，用来判断流式是否真的生效
+        const turnStart = performance.now();
+        let firstDeltaAt = 0;
+        let firstSentenceAt = 0;
+        let firstAudioAt = 0;
+        let deltaCount = 0;
+        let usedFallback = false;
+        let lastTtsMs = 0;
+        const paintDebug = (ttsMs?: number) => {
+            if (!debugEnabledRef.current) return;
+            if (ttsMs) lastTtsMs = ttsMs;
+            const at = (t: number) => t ? `${((t - turnStart) / 1000).toFixed(2)}s` : "—";
+            const tts = lastTtsMs ? ` · TTS ${(lastTtsMs / 1000).toFixed(2)}s` : "";
+            setDebugLine(`流式${at(firstDeltaAt)} · 首句${at(firstSentenceAt)} · 首声${at(firstAudioAt)}${tts} · delta ${deltaCount}${usedFallback ? " · 回退整段" : ""}`);
+        };
+
+        const queue = callVoiceConfig ? createSpeechQueue({
+            voiceConfig: callVoiceConfig,
+            play: playCallAudio,
+            onFirstAudio: (ttsMs) => {
+                if (!firstAudioAt) firstAudioAt = performance.now();
+                paintDebug(ttsMs);
+                if (stateRef.current !== "ENDED" && !minimizedRef.current) setCallState("AI_SPEAKING");
+            },
+            onError: (error) => console.warn("[VoiceCall] TTS failed:", error),
+        }) : null;
+        if (queue) speechQueueRef.current = queue;
+
+        const showPreview = (cleaned: string) => {
+            if (!cleaned || stateRef.current === "ENDED") return;
+            if (!previewSubtitleId) {
+                const id = `ai-stream-${Date.now()}`;
+                previewSubtitleId = id;
+                setSubtitles(prev => [...prev, { id, role: "assistant", text: cleaned }]);
+            } else if (cleaned !== previewText) {
+                const id = previewSubtitleId;
+                setSubtitles(prev => prev.map(item => item.id === id ? { ...item, text: cleaned } : item));
+            }
+            previewText = cleaned;
+        };
+
+        const speakSentences = (sentences: string[]) => {
+            if (!queue || minimizedRef.current) return;
+            if (sentences.length && !firstSentenceAt) {
+                firstSentenceAt = performance.now();
+                paintDebug();
+            }
+            for (const sentence of sentences) queue.enqueue(sentence);
+        };
+
+        const refreshSpeech = () => {
+            const cleaned = extractSpeechText(rawStreamText, previousState);
+            if (!cleaned) return;
+            showPreview(cleaned);
+            speakSentences(speechBuffer.update(cleaned));
+        };
+
+        // 流式增量可能每几十毫秒来一次；解析+切句按 10fps 合并，别在手机上每小时烧 CPU
+        const scheduleSpeech = () => {
+            if (previewTimer) return;
+            previewTimer = window.setTimeout(() => {
+                previewTimer = 0;
+                refreshSpeech();
+            }, 100);
+        };
+
         try {
-            // 3. Generate AI response
-            const aiResponseText = flattenCompletionResult(await generateChatCompletion(session, messagesRef.current, {
-                appTags: ["chat", "voice"],
-            }));
-
-            // Bail if call ended during generation
-            if (stateRef.current === "ENDED") return;
-
-            // 4. Process response
-            const { cleanParts } = processAIResponse(aiResponseText);
-            const displayText = cleanParts.join("\n");
-            const speechText = stripBilingualForSpeech(displayText);
-
-            if (!displayText) {
-                setCallState("IDLE");
-                return;
-            }
-
-            // 5. Add AI subtitle
-            const subtitleId = `ai-${Date.now()}`;
-            setSubtitles(prev => [...prev, { id: subtitleId, role: "assistant", text: displayText }]);
-
-            // 缩小为悬浮窗期间收到的回复：只静默记录文字，不播放语音
-            if (minimizedRef.current) {
-                setCallState("IDLE");
-                return;
-            }
-
-            // 6. TTS
-            setCallState("AI_SPEAKING");
-
-            const voiceConfig = resolveVoiceConfig(session.contactId);
-            if (voiceConfig) {
-                try {
-                    const audioBlob = await synthesizeSpeech(speechText, voiceConfig);
-                    if (stateRef.current === "ENDED") return;
-
-                    if (audioBlob) {
-                        const { promise, abort } = playCallAudio(audioBlob);
-                        audioAbortRef.current = abort;
-                        await promise;
-                        audioAbortRef.current = null;
-                    }
-                } catch (e) {
-                    console.warn("[VoiceCall] TTS failed:", e);
+            let aiResponseText: string;
+            try {
+                // 强制流式：句子一闭合就开始合成，不再等整段回复
+                aiResponseText = flattenCompletionResult(await generateChatCompletion(
+                    { ...session, streamOnline: true },
+                    messagesRef.current,
+                    { appTags: ["chat", "voice"], signal: turnAbort.signal },
+                    {
+                        onStreamDelta: (delta) => {
+                            rawStreamText += delta;
+                            deltaCount += 1;
+                            if (!firstDeltaAt) {
+                                firstDeltaAt = performance.now();
+                                paintDebug();
+                            }
+                            scheduleSpeech();
+                        },
+                    },
+                ));
+            } catch (error) {
+                if (turnAbort.signal.aborted) throw error;
+                // 服务商不支持 SSE / 中转流式坏掉：没吐过一个字就退回整段请求
+                if (!rawStreamText.trim()) {
+                    usedFallback = true;
+                    paintDebug();
+                    aiResponseText = flattenCompletionResult(await generateChatCompletion(
+                        session,
+                        messagesRef.current,
+                        { appTags: ["chat", "voice"], signal: turnAbort.signal },
+                    ));
+                } else {
+                    throw error;
                 }
             }
 
-            if (stateRef.current !== "ENDED") {
-                setCallState("IDLE");
+            if (turnAbort.signal.aborted || stateRef.current === "ENDED") return;
+
+            if (previewTimer) {
+                window.clearTimeout(previewTimer);
+                previewTimer = 0;
             }
-        } catch (error: any) {
+            if (!rawStreamText.trim()) rawStreamText = aiResponseText;
+            paintDebug();
+
+            const finalSpeech = extractSpeechText(rawStreamText, previousState);
+            if (finalSpeech) {
+                showPreview(finalSpeech);
+                speakSentences(speechBuffer.flush(finalSpeech));
+            }
+
+            // 4. Process response (落库/状态值/正式字幕仍按整段走)
+            const { cleanParts } = processAIResponse(aiResponseText);
+            const displayText = cleanParts.join("\n");
+
+            if (!displayText) {
+                if (previewSubtitleId) {
+                    const id = previewSubtitleId;
+                    setSubtitles(prev => prev.filter(item => item.id !== id));
+                }
+                queue?.stop();
+                setCallState("IDLE");
+                return;
+            }
+
+            // 5. 用最终正文替换流式预览字幕
+            if (previewSubtitleId) {
+                const id = previewSubtitleId;
+                setSubtitles(prev => prev.map(item => item.id === id ? { ...item, text: displayText } : item));
+            } else {
+                setSubtitles(prev => [...prev, { id: `ai-${Date.now()}`, role: "assistant", text: displayText }]);
+            }
+
+            // 缩小为悬浮窗期间收到的回复：只静默记录文字，不播放语音
+            if (minimizedRef.current) {
+                queue?.stop();
+                setCallState("IDLE");
+                return;
+            }
+
+            // 6. 等这一轮排队的句子播完（合成在流式过程中已经并行跑掉）
+            if (queue) await queue.drain();
+
+            if (stateRef.current !== "ENDED") setCallState("IDLE");
+        } catch (error) {
+            queue?.stop();
+            if (turnAbort.signal.aborted || stateRef.current === "ENDED") return;
             console.error("[VoiceCall] Error:", error);
-            if (stateRef.current !== "ENDED") {
-                setSubtitles(prev => [...prev, {
-                    id: `err-${Date.now()}`,
-                    role: "assistant",
-                    text: `⚠️ ${error?.message || "发送失败"}`,
-                }]);
-                setCallState("IDLE");
-            }
+            setSubtitles(prev => [...prev, {
+                id: `err-${Date.now()}`,
+                role: "assistant",
+                text: `⚠️ ${error instanceof Error ? error.message : "发送失败"}`,
+            }]);
+            setCallState("IDLE");
+        } finally {
+            if (turnAbortRef.current === turnAbort) turnAbortRef.current = null;
         }
     }, [session, processAIResponse, playCallAudio]);
 
@@ -443,11 +581,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         setInterimText("");
         interimTextRef.current = "";
 
-        // 识别因静音自然结束/出错时，状态常常已经是 IDLE，setCallState("IDLE") 不会
-        // 触发重渲染，自动监听 effect 也就不会再跑；必须在这里显式续上，否则第二句
-        // 开始前麦克风就已经死了（iOS Safari 尤其明显）。
         let handled = false;
         let restarts = 0;
+        // 识别会因静音自动结束；此时 state 往往已经是 IDLE，setCallState("IDLE")
+        // 不会触发重渲染，自动监听 effect 也就不会再跑。必须在这里显式续上，
+        // 否则第二句开始前麦克风就已经死了（iOS Safari 尤其明显）。
         const scheduleRestart = (delay = 400) => {
             if (restarts >= 8) return;
             restarts += 1;
@@ -458,7 +596,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             }, delay);
         };
 
-        const stt = createSTTSession({
+        const callbacks: STTCallbacks = {
             onInterim: (text) => {
                 restarts = 0;
                 setInterimText(text);
@@ -484,25 +622,36 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 handled = true;
                 sttRef.current = null;
                 setInterimText("");
-                showSttCompatibilityWarning();
-                // 严重错误，回到 IDLE（会触发重新监听）
+                if (vadSttConfig) {
+                    // VAD 会话只会在权限/网络/转写失败时走到这里；不要把错误伪装成
+                    // “浏览器不支持语音识别”，否则用户会去改浏览器设置。
+                    setSubtitles(prev => [...prev, {
+                        id: `stt-${Date.now()}`,
+                        role: "assistant",
+                        text: `⚠️ ${error}`,
+                    }]);
+                } else {
+                    showSttCompatibilityWarning();
+                }
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") {
                     setCallState("IDLE");
+                    // 权限被拒时重试没有意义，只会刷屏
+                    // 权限/密钥/额度类错误重试没用，直接切文字输入，别刷屏
+                    if (!/权限|密钥|额度/.test(error)) scheduleRestart();
+                    else setInputMode("text");
                 }
-                scheduleRestart();
             },
             onNoSpeech: () => {
                 // 没检测到语音 → 静默重新开始监听
                 handled = true;
                 sttRef.current = null;
-                showSttCompatibilityWarning();
+                if (!vadSttConfig) showSttCompatibilityWarning();
                 if (stateRef.current === "IDLE" || stateRef.current === "USER_SPEAKING") {
                     scheduleRestart(300);
                 }
             },
             onEnd: () => {
                 if (handled) return;
-                handled = true;
                 // 没有 finalText 也没有 no-speech → 用 interimRef 兜底
                 sttRef.current = null;
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") {
@@ -516,7 +665,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     }
                 }
             },
-        }, "zh-CN");
+        };
+
+        const stt = vadSttConfig
+            ? createVadSttSession(callbacks, vadSttConfig)
+            : createSTTSession(callbacks, "zh-CN");
 
         sttRef.current = stt;
 
@@ -526,7 +679,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             sttRef.current = null;
             showSttCompatibilityWarning();
         }
-    }, [androidTextInputOnly, holdToTalk, runConversationTurn, session.contactId, showSttCompatibilityWarning]);
+    }, [androidTextInputOnly, holdToTalk, runConversationTurn, showSttCompatibilityWarning, vadSttConfig]);
 
     // IDLE 时自动开启监听（按住说话模式无自动监听，识别只在按住期间发生）
     useEffect(() => {
@@ -537,12 +690,12 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             setInterimText("");
         }
         if (!androidTextInputOnly && inputMode === "voice" && callState === "IDLE" && !isMuted && !minimized) {
-            // 短暂延迟让 UI 过渡完成
+            // VAD 要重新开麦，延迟短一点；旧 Web Speech 保留 500ms 让 UI 过渡
             const timer = setTimeout(() => {
                 if (stateRef.current === "IDLE" && !minimizedRef.current) {
                     startListening();
                 }
-            }, 500);
+            }, vadSttConfig ? 200 : 500);
             return () => clearTimeout(timer);
         }
         // 静音时停止监听
@@ -550,7 +703,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             sttRef.current.abort();
             sttRef.current = null;
         }
-    }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, minimized, startListening]);
+    }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, minimized, startListening, vadSttConfig]);
 
     const handleInputModeToggle = useCallback(() => {
         if (androidTextInputOnly) {
@@ -627,11 +780,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             sttRef.current = null;
         }
 
-        // Stop any ongoing audio playback
-        if (audioAbortRef.current) {
-            audioAbortRef.current();
-            audioAbortRef.current = null;
-        }
+        // Stop any ongoing audio playback / in-flight generation
+        turnAbortRef.current?.abort();
+        turnAbortRef.current = null;
+        speechQueueRef.current?.stop();
+        speechQueueRef.current = null;
 
         // Stop browser TTS
         if (window.speechSynthesis) {
@@ -680,6 +833,12 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             />
 
             <CallVolumeControl />
+
+            {debugLine && (
+                <div className="pointer-events-none absolute left-2 top-[calc(env(safe-area-inset-top)+8px)] z-[120] rounded bg-black/65 px-2 py-1 font-mono text-[10px] leading-tight text-white/85">
+                    {debugLine}
+                </div>
+            )}
 
             {onMinimize && callState !== "ENDED" && (
                 <button

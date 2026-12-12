@@ -49,6 +49,54 @@ export function elevenLabsSpeechRequest(text: string, config: VoiceApiConfig) {
     };
 }
 
+
+function errorHint(status: number, payload: unknown): string {
+    const detailStatus = (payload as { detail?: { status?: string } } | null)?.detail?.status;
+    return detailStatus === "quota_exceeded" ? "额度不足，请检查账户余额"
+        : status === 401 ? "密钥无效或已过期"
+        : status === 403 ? "密钥缺少权限，或当前套餐无法使用此音色／模型"
+        : status === 404 ? "音色或模型不存在，请重新同步或检查 ID"
+        : status === 429 ? "请求过于频繁或额度受限，请稍后重试"
+        : "请检查模型、音色和参数，或稍后重试";
+}
+
+/**
+ * 浏览器里走同源代理（app/api/voice/elevenlabs-tts）：避免手机直连 ElevenLabs 的
+ * 跨境 TLS + CORS 预检，也避免浏览器把长时间首包算在用户等待里。
+ */
+async function requestViaProxy(config: VoiceApiConfig, path: string, body: unknown): Promise<Blob> {
+    const key = config.apiKey?.trim();
+    if (!key) throw new Error("ElevenLabs API Key 未配置");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60_000);
+    try {
+        const response = await fetch("/api/voice/elevenlabs-tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ apiKey: key, baseUrl: config.baseUrl, path, payload: body }),
+            signal: controller.signal,
+            cache: "no-store",
+        });
+        if (!response.ok) {
+            const payload = await response.json().catch(() => null);
+            const upstream = (payload as { detail?: unknown } | null)?.detail;
+            const hint = (payload as { error?: string } | null)?.error || `ElevenLabs (${response.status})：${errorHint(response.status, upstream)}`;
+            throw new Error(hint.replace(/^ElevenLabs \(\d+\)：/, `ElevenLabs (${response.status})：`));
+        }
+        const type = response.headers.get("content-type") || "";
+        if (type && !type.startsWith("audio/") && !type.startsWith("application/octet-stream")) {
+            throw new Error("ElevenLabs 返回的不是音频数据");
+        }
+        const blob = await response.blob();
+        if (!blob.size) throw new Error("ElevenLabs 返回了空音频");
+        return new Blob([blob], { type: "audio/mpeg" });
+    } catch (error) {
+        if (controller.signal.aborted) throw new Error("ElevenLabs 请求超时（60 秒），请稍后重试");
+        if (error instanceof TypeError) throw new Error("无法连接语音代理，请检查本地服务是否在运行");
+        throw error;
+    } finally { clearTimeout(timer); }
+}
+
 async function request<T>(config: VoiceApiConfig, url: string, init: RequestInit, read: (response: Response) => Promise<T>): Promise<T> {
     const key = config.apiKey?.trim();
     if (!key) throw new Error("ElevenLabs API Key 未配置");
@@ -61,15 +109,8 @@ async function request<T>(config: VoiceApiConfig, url: string, init: RequestInit
         });
         if (!response.ok) {
             const payload = await response.json().catch(() => null);
-            const status = payload?.detail?.status;
-            const hint = status === "quota_exceeded" ? "额度不足，请检查账户余额"
-                : response.status === 401 ? "密钥无效或已过期"
-                : response.status === 403 ? "密钥缺少权限，或当前套餐无法使用此音色／模型"
-                : response.status === 404 ? "音色或模型不存在，请重新同步或检查 ID"
-                : response.status === 429 ? "请求过于频繁或额度受限，请稍后重试"
-                : "请检查模型、音色和参数，或稍后重试";
             // Do not echo arbitrary upstream text (it may contain credentials or user text).
-            throw new Error(`ElevenLabs (${response.status})：${hint}`);
+            throw new Error(`ElevenLabs (${response.status})：${errorHint(response.status, payload)}`);
         }
         return await read(response);
     } catch (error) {
@@ -81,6 +122,10 @@ async function request<T>(config: VoiceApiConfig, url: string, init: RequestInit
 
 export async function synthesizeElevenLabs(text: string, config: VoiceApiConfig): Promise<Blob> {
     const { url, body } = elevenLabsSpeechRequest(text, config);
+    if (typeof window !== "undefined") {
+        const target = new URL(url);
+        return requestViaProxy(config, `${target.pathname}${target.search}`, body);
+    }
     return request(config, url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "audio/mpeg" }, body: JSON.stringify(body) }, async response => {
         const type = response.headers.get("content-type") || "";
         if (type && !type.startsWith("audio/") && !type.startsWith("application/octet-stream")) throw new Error("ElevenLabs 返回的不是音频数据");

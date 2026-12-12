@@ -9,7 +9,7 @@ import { parseAIResponse } from "@/lib/rich-message-parser";
 import { generateChatCompletion, flattenCompletionResult } from "@/lib/chat-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
-import { createSTTSession, type STTSession } from "@/lib/stt-service";
+import { createSTTSession, type STTCallbacks, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
@@ -22,6 +22,8 @@ import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHi
 import { isAndroidBrowser, isIOSDevice } from "./voice-input-platform";
 import { CallVolumeControl } from "./call-volume-control";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
+import { createVadSttSession, isVadSttSupported } from "@/lib/voice/vad-stt";
+import { resolveElevenLabsSttConfig, type ElevenLabsSttConfig } from "@/lib/voice/elevenlabs-stt";
 
 // ── Types ───────────────────────────────────────────
 
@@ -67,6 +69,17 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     // 其余设备改按住说话 + 云端转写，播放走媒体元素。没配识别时回落旧行为。
     const iosDeviceRef = useRef(isIOSDevice());
     const iosDevice = iosDeviceRef.current;
+    // 同 voice-call-screen：iOS 不再用 Web Speech，改 VAD 录音 + Scribe 转写。
+    const vadSttConfigRef = useRef<ElevenLabsSttConfig | null | undefined>(undefined);
+    if (vadSttConfigRef.current === undefined) {
+        // ?stt=legacy 强制回旧 Web Speech，线上出问题时可以不带新代码回退
+        const forceLegacy = typeof window !== "undefined"
+            && new URLSearchParams(window.location.search).get("stt") === "legacy";
+        vadSttConfigRef.current = iosDevice && !forceLegacy && isVadSttSupported()
+            ? resolveElevenLabsSttConfig(session.contactId)
+            : null;
+    }
+    const vadSttConfig = vadSttConfigRef.current;
     const holdToTalkRef = useRef(
         !iosDeviceRef.current && isCallRecordingSupported() && resolveCloudSttConfig(session.contactId) !== null,
     );
@@ -471,9 +484,10 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             }
 
             if (stateRef.current !== "ENDED") setCallState("IDLE");
-        } catch (error: any) {
+        } catch (error) {
             if (stateRef.current !== "ENDED") {
-                setSubtitles(prev => [...prev, { id: `err-${Date.now()}`, role: "assistant", text: `⚠️ ${error?.message || "发送失败"}` }]);
+                const message = error instanceof Error ? error.message : "发送失败";
+                setSubtitles(prev => [...prev, { id: `err-${Date.now()}`, role: "assistant", text: `⚠️ ${message}` }]);
                 setCallState("IDLE");
             }
         }
@@ -490,19 +504,21 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
         setInterimText(""); interimTextRef.current = "";
 
+        // 识别自然结束/出错时，状态往往已经是 IDLE，setState 不会触发重渲染，
+        // 自动监听 effect 也就不会再跑；这里显式重启，否则第二句永远捕不到。
         let handled = false;
         let restarts = 0;
         const scheduleRestart = (delay = 400) => {
             if (restarts >= 8) return;
             restarts += 1;
-            window.setTimeout(() => {
+            setTimeout(() => {
                 if (stateRef.current === "IDLE" && !minimizedRef.current && !isMutedRef.current) {
                     startListening();
                 }
             }, delay);
         };
 
-        const stt = createSTTSession({
+        const callbacks: STTCallbacks = {
             onInterim: (text) => {
                 restarts = 0;
                 setInterimText(text); interimTextRef.current = text;
@@ -514,17 +530,27 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 if (text.trim()) runConversationTurn(text.trim());
                 else { setInterimText(""); setCallState("IDLE"); scheduleRestart(); }
             },
-            onError: () => {
+            onError: (error) => {
                 handled = true;
                 sttRef.current = null; setInterimText("");
-                showSttCompatibilityWarning();
+                if (vadSttConfig) {
+                    setSubtitles(prev => [...prev, {
+                        id: `stt-${Date.now()}`,
+                        role: "assistant",
+                        text: `⚠️ ${error}`,
+                    }]);
+                } else {
+                    showSttCompatibilityWarning();
+                }
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") setCallState("IDLE");
-                scheduleRestart();
+                // 权限/密钥/额度类错误重试没用，直接切文字输入，别刷屏
+                if (!/权限|密钥|额度/.test(error)) scheduleRestart();
+                else setInputMode("text");
             },
             onNoSpeech: () => {
                 handled = true;
                 sttRef.current = null;
-                showSttCompatibilityWarning();
+                if (!vadSttConfig) showSttCompatibilityWarning();
                 if (stateRef.current === "IDLE" || stateRef.current === "USER_SPEAKING") {
                     scheduleRestart(300);
                 }
@@ -539,7 +565,11 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     else { setInterimText(""); setCallState("IDLE"); scheduleRestart(); }
                 }
             },
-        }, "zh-CN");
+        };
+
+        const stt = vadSttConfig
+            ? createVadSttSession(callbacks, vadSttConfig)
+            : createSTTSession(callbacks, "zh-CN");
 
         sttRef.current = stt;
         if (stt.isSupported) stt.start();
@@ -547,7 +577,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             sttRef.current = null;
             showSttCompatibilityWarning();
         }
-    }, [androidTextInputOnly, holdToTalk, runConversationTurn, session.contactId, showSttCompatibilityWarning]);
+    }, [androidTextInputOnly, holdToTalk, runConversationTurn, showSttCompatibilityWarning, vadSttConfig]);
 
     useEffect(() => {
         if (holdToTalk) return; // 按住说话模式无自动监听
@@ -557,11 +587,11 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             setInterimText("");
         }
         if (!androidTextInputOnly && inputMode === "voice" && callState === "IDLE" && !isMuted && !minimized) {
-            const timer = setTimeout(() => { if (stateRef.current === "IDLE" && !minimizedRef.current) startListening(); }, 500);
+            const timer = setTimeout(() => { if (stateRef.current === "IDLE" && !minimizedRef.current) startListening(); }, vadSttConfig ? 200 : 500);
             return () => clearTimeout(timer);
         }
         if (isMuted && sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
-    }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, minimized, startListening]);
+    }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, minimized, startListening, vadSttConfig]);
 
     const handleInputModeToggle = useCallback(() => {
         if (androidTextInputOnly) {
