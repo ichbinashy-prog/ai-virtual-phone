@@ -10,7 +10,7 @@ import { generateChatCompletion, flattenCompletionResult, ChatEngineError } from
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTCallbacks, type STTSession } from "@/lib/stt-service";
-import { resolveVoiceConfig, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
+import { resolveVoiceConfig, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive, suspendTtsAudio } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
@@ -87,7 +87,12 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const holdToTalk = holdToTalkRef.current;
     const androidTextInputOnlyRef = useRef(isAndroidBrowser() && !holdToTalkRef.current);
     const androidTextInputOnly = androidTextInputOnlyRef.current;
-    const playCallAudio = iosDevice ? playAudioBlob : playAudioBlobViaMediaElement;
+    // 通话内连续多句共用同一个 AudioContext：句间不 suspend，整轮播完再挂起。
+    // 否则 iOS 每句都要重新 resume，后面的句子会静音或卡住。
+    const playCallAudio = useCallback(
+        (blob: Blob) => iosDevice ? playAudioBlob(blob, { suspendAfter: false }) : playAudioBlobViaMediaElement(blob),
+        [iosDevice],
+    );
     const keyboardOffsetStyle = useCallKeyboardOffsetStyle();
     const [callState, setCallState] = useState<CallState>("CONNECTING");
     const hasConnectedRef = useRef(false);
@@ -420,6 +425,9 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         const queue = callVoiceConfig ? createSpeechQueue({
             voiceConfig: callVoiceConfig,
             play: playCallAudio,
+            // ElevenLabs 按套餐限并发；两句同时请求会被服务端挂起（实测每句 30s）。
+            // 单句顺序合成，下一句在上一句播放时预取，速度不受影响。
+            maxInFlight: callVoiceConfig.provider === "ElevenLabs" ? 1 : 2,
             onFirstAudio: (ttsMs) => {
                 if (!firstAudioAt) firstAudioAt = performance.now();
                 paintDebug(ttsMs);
@@ -549,6 +557,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
             // 6. 等这一轮排队的句子播完（合成在流式过程中已经并行跑掉）
             if (queue) await queue.drain();
+            // 整轮播完再归还音频会话，让 VAD 拿回麦克风。
+            if (iosDevice) suspendTtsAudio();
 
             if (stateRef.current !== "ENDED") setCallState("IDLE");
         } catch (error) {

@@ -233,6 +233,13 @@ export function setCallAudioSessionActive(active: boolean): void {
     }
 }
 
+/** 通话一轮播完后调用：把 Web Audio 上下文挂起，交还系统音频会话。 */
+export function suspendTtsAudio(): void {
+    if (_audioCtx && !_activeGain) {
+        try { void _audioCtx.suspend(); } catch { /* ignore */ }
+    }
+}
+
 function getAudioContext(): AudioContext | null {
     if (typeof window === "undefined") return null;
     const Ctor = (window as any).AudioContext || (window as any).webkitAudioContext;
@@ -391,7 +398,11 @@ function playAudioBlobElement(blob: Blob): { promise: Promise<void>; abort: () =
  * session back to the microphone (lets SpeechRecognition restart next turn).
  * Returns an abort function to stop playback early. Playback is sequential.
  */
-export function playAudioBlob(blob: Blob): { promise: Promise<void>; abort: () => void } {
+export function playAudioBlob(
+    blob: Blob,
+    options?: { suspendAfter?: boolean },
+): { promise: Promise<void>; abort: () => void } {
+    const suspendAfter = options?.suspendAfter ?? true;
     const ctx = getAudioContext();
     if (!ctx) return playAudioBlobElement(blob);
 
@@ -412,8 +423,11 @@ export function playAudioBlob(blob: Blob): { promise: Promise<void>; abort: () =
         if (gain) { try { gain.disconnect(); } catch {} }
         if (_activeGain === gain) _activeGain = null;
         gain = null;
-        // Suspend so iOS hands the audio session back to the microphone.
-        try { ctx.suspend(); } catch {}
+        // 单句播报时挂起，把音频会话还给麦克风；通话内连续多句时由调用方
+        // 在整轮结束后统一挂起，避免每句都 resume 一次导致 iOS 上后续句静音。
+        if (suspendAfter) {
+            try { ctx.suspend(); } catch {}
+        }
     };
 
     const finalize = () => {
