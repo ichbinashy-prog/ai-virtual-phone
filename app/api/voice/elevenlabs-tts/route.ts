@@ -77,11 +77,13 @@ export async function POST(request: Request) {
             if (!audio.byteLength) {
                 return NextResponse.json({ error: "ElevenLabs 返回了空音频" }, { status: 502 });
             }
+            const requestId = upstream.headers.get("request-id") || upstream.headers.get("x-request-id") || "";
             return new NextResponse(audio, {
                 status: 200,
                 headers: {
                     "Content-Type": upstream.headers.get("content-type") || "audio/mpeg",
                     "Cache-Control": "no-store",
+                    ...(requestId ? { "X-ElevenLabs-Request-Id": requestId } : {}),
                 },
             });
         } catch (error) {

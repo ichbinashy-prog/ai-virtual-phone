@@ -30,9 +30,9 @@ import { resolveElevenLabsSttConfig, type ElevenLabsSttConfig } from "@/lib/voic
 // 通话场景优先实时：v3 / multilingual_v2 单句合成太慢，Flash 又偏薄，
 // 折中走 Turbo v2.5（音色不变，延迟比 Flash 多约 100ms）。
 const CALL_ELEVENLABS_MODEL = "eleven_turbo_v2_5";
-// Turbo 默认语速仍偏快：放慢到 0.85，稳定性保持 0.8 收住情绪。
+// Turbo 默认语速仍偏快：放慢到 0.85；稳定性拉到 0.95，压住句间的语气漂移。
 const CALL_SPEECH_SPEED = 0.85;
-const CALL_STABILITY = 0.8;
+const CALL_STABILITY = 0.95;
 
 // ── Types ───────────────────────────────────────────
 
