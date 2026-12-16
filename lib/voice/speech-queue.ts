@@ -26,7 +26,14 @@ export type SpeechQueueOptions = {
     /** 同时合成上限，默认 2：首句优先，后面最多再预取一句。 */
     maxInFlight?: number;
     /** 测试/替换用；默认走 tts-service.synthesizeSpeech。 */
-    synthesize?: (text: string, voiceConfig: VoiceApiConfig) => Promise<Blob | null>;
+    synthesize?: (text: string, voiceConfig: VoiceApiConfig, context?: SpeechSynthesisContext) => Promise<Blob | null>;
+};
+
+export type SpeechSynthesisContext = {
+    previousText?: string;
+    nextText?: string;
+    previousRequestIds?: string[];
+    onRequestId?: (requestId: string) => void;
 };
 
 export type SpeechQueue = {
@@ -42,6 +49,7 @@ type QueueItem = {
     text: string;
     promise?: Promise<Blob | null>;
     synthMs?: number;
+    requestId?: string;
 };
 
 export function createSpeechQueue(options: SpeechQueueOptions): SpeechQueue {
@@ -74,10 +82,23 @@ export function createSpeechQueue(options: SpeechQueueOptions): SpeechQueue {
             && started - head < maxInFlight
             && inFlight < maxInFlight
         ) {
+            const index = started;
             const item = items[started++];
             const startedAt = performance.now();
+            const previousText = index > 0 ? items[index - 1]?.text : undefined;
+            const nextText = items[index + 1]?.text;
+            const previousRequestIds = items
+                .slice(0, index)
+                .map(prev => prev.requestId)
+                .filter((id): id is string => !!id)
+                .slice(-3);
             inFlight++;
-            item.promise = synthesize(item.text, voiceConfig)
+            item.promise = synthesize(item.text, voiceConfig, {
+                previousText,
+                nextText,
+                previousRequestIds,
+                onRequestId: requestId => { item.requestId = requestId; },
+            })
                 .then(blob => {
                     item.synthMs = performance.now() - startedAt;
                     return blob;

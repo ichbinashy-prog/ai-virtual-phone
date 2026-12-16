@@ -24,15 +24,36 @@ function clamp(value: number | undefined, fallback: number, min = 0, max = 1) {
     return typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 }
 
-export function elevenLabsSpeechRequest(text: string, config: VoiceApiConfig) {
+/** Request stitching：把上一句的 request id / 文本带进来，让分句合成保持同一语气。 */
+export type ElevenLabsSpeechContext = {
+    previousText?: string;
+    nextText?: string;
+    previousRequestIds?: string[];
+    onRequestId?: (requestId: string) => void;
+};
+
+export function elevenLabsSpeechRequest(text: string, config: VoiceApiConfig, context?: ElevenLabsSpeechContext) {
     if (!config.defaultVoice?.trim()) throw new Error("请先同步并选择 ElevenLabs 音色，或填写 Voice ID");
     const model = config.model?.trim() || ELEVENLABS_DEFAULT_MODEL;
     const language = config.elevenLabs?.languageCode?.trim().toLowerCase() || "";
     if (isElevenLabsV4(model) && language && !/^[a-z]{2}$/.test(language)) throw new Error("语言代码请填写两位字母，如 zh、ja、en；留空自动识别");
+    const stitchable = !usesElevenLabsAccountVoiceSettings(model);
+    const previousRequestIds = (context?.previousRequestIds ?? [])
+        .map(id => id.trim())
+        .filter(Boolean)
+        .slice(-3);
+    const previousText = context?.previousText?.trim() || "";
+    const nextText = context?.nextText?.trim() || "";
     return {
         url: `${baseUrl(config)}/v1/text-to-speech/${encodeURIComponent(config.defaultVoice.trim())}?output_format=mp3_44100_128`,
         body: {
             text, model_id: model,
+            ...(stitchable && previousRequestIds.length
+                ? { previous_request_ids: previousRequestIds }
+                : stitchable && previousText
+                    ? { previous_text: previousText }
+                    : {}),
+            ...(stitchable && nextText ? { next_text: nextText } : {}),
             ...(isElevenLabsV4(model) && language ? { language_code: language } : {}),
             // Expressive models keep account defaults; don't assume v2 controls are compatible.
             ...(isElevenLabsV4(model) ? { voice_settings: {
@@ -64,7 +85,12 @@ function errorHint(status: number, payload: unknown): string {
  * 浏览器里走同源代理（app/api/voice/elevenlabs-tts）：避免手机直连 ElevenLabs 的
  * 跨境 TLS + CORS 预检，也避免浏览器把长时间首包算在用户等待里。
  */
-async function requestViaProxy(config: VoiceApiConfig, path: string, body: unknown): Promise<Blob> {
+async function requestViaProxy(
+    config: VoiceApiConfig,
+    path: string,
+    body: unknown,
+    onRequestId?: (requestId: string) => void,
+): Promise<Blob> {
     const key = config.apiKey?.trim();
     if (!key) throw new Error("ElevenLabs API Key 未配置");
     const controller = new AbortController();
@@ -87,6 +113,8 @@ async function requestViaProxy(config: VoiceApiConfig, path: string, body: unkno
         if (type && !type.startsWith("audio/") && !type.startsWith("application/octet-stream")) {
             throw new Error("ElevenLabs 返回的不是音频数据");
         }
+        const requestId = response.headers.get("x-elevenlabs-request-id") || "";
+        if (requestId) onRequestId?.(requestId);
         const blob = await response.blob();
         if (!blob.size) throw new Error("ElevenLabs 返回了空音频");
         return new Blob([blob], { type: "audio/mpeg" });
@@ -120,15 +148,17 @@ async function request<T>(config: VoiceApiConfig, url: string, init: RequestInit
     } finally { clearTimeout(timer); }
 }
 
-export async function synthesizeElevenLabs(text: string, config: VoiceApiConfig): Promise<Blob> {
-    const { url, body } = elevenLabsSpeechRequest(text, config);
+export async function synthesizeElevenLabs(text: string, config: VoiceApiConfig, context?: ElevenLabsSpeechContext): Promise<Blob> {
+    const { url, body } = elevenLabsSpeechRequest(text, config, context);
     if (typeof window !== "undefined") {
         const target = new URL(url);
-        return requestViaProxy(config, `${target.pathname}${target.search}`, body);
+        return requestViaProxy(config, `${target.pathname}${target.search}`, body, context?.onRequestId);
     }
     return request(config, url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "audio/mpeg" }, body: JSON.stringify(body) }, async response => {
         const type = response.headers.get("content-type") || "";
         if (type && !type.startsWith("audio/") && !type.startsWith("application/octet-stream")) throw new Error("ElevenLabs 返回的不是音频数据");
+        const requestId = response.headers.get("request-id") || response.headers.get("x-request-id") || "";
+        if (requestId) context?.onRequestId?.(requestId);
         const blob = await response.blob();
         if (!blob.size) throw new Error("ElevenLabs 返回了空音频");
         return new Blob([blob], { type: "audio/mpeg" });

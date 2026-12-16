@@ -2,7 +2,7 @@
 
 import type { VoiceApiConfig, ContentAppId } from "./settings-types";
 import { loadVoiceConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
-import { synthesizeElevenLabs } from "./elevenlabs-tts";
+import { synthesizeElevenLabs, type ElevenLabsSpeechContext } from "./elevenlabs-tts";
 
 export type VoiceApiConfigResolved = VoiceApiConfig;
 
@@ -30,7 +30,7 @@ export function resolveVoiceConfig(characterId: string, appId?: ContentAppId): V
 export async function synthesizeSpeech(
     text: string,
     voiceConfig: VoiceApiConfig,
-    options?: { emotion?: string },
+    options?: { emotion?: string; elevenLabs?: ElevenLabsSpeechContext },
 ): Promise<Blob | null> {
     if (!text.trim()) return null;
 
@@ -41,7 +41,7 @@ export async function synthesizeSpeech(
     }
 
     if (provider === "ElevenLabs") {
-    return synthesizeElevenLabs(text, voiceConfig);
+    return synthesizeElevenLabs(text, voiceConfig, options?.elevenLabs);
 }
     if (provider === "OpenAI") {
         return synthesizeOpenAI(text, voiceConfig);
