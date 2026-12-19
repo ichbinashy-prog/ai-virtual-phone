@@ -31,6 +31,7 @@ import { MascotPreviewHost } from "@/components/mascot/mascot-preview-host";
 import { useMusicControlsOptional } from "@/lib/music-context";
 import { PhoneResourcesApp, type ResourceSubPage } from "@/components/phone-resources-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
+import { UraGameApp } from "@/components/ura-games/ura-game-app";
 import { AppMarketApp } from "@/components/app-market/app-market-app";
 import { CustomAppRunner } from "@/components/app-market/custom-app-runner";
 import { CustomAppForegroundBoundary } from "@/components/app-market/custom-app-failure";
@@ -3961,6 +3962,14 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
 
     if (activeApp === "mixology") {
       return <MixologyApp onClose={() => setActiveApp(null)} />;
+    }
+
+    if (activeApp === "medical_room") {
+      return <UraGameApp gameId="medical_room" onClose={() => setActiveApp(null)} />;
+    }
+
+    if (activeApp === "danmu_survival") {
+      return <UraGameApp gameId="danmu_survival" onClose={() => setActiveApp(null)} />;
     }
 
     if (activeApp === "appmarket") {
