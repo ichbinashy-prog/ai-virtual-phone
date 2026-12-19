@@ -1,0 +1,54 @@
+/* ── DRAGGABLE BOTTOM DRAWER ── */
+#bottom-drawer {
+  position:absolute;
+  bottom:0; left:0; right:0;
+  background:rgba(8,13,24,0.97);
+  backdrop-filter:blur(16px);
+  border-top:1px solid var(--border2);
+  border-radius:16px 16px 0 0;
+  z-index:50;
+  transition:transform 0.3s cubic-bezier(0.4,0,0.2,1);
+  max-height:75vh;
+  min-height:44px;
+  display:flex;
+  flex-direction:column;
+}
+#bottom-drawer.collapsed { transform:translateY(calc(100% - 44px)); }
+#bottom-drawer.expanded  { transform:translateY(0); }
+
+.drawer-handle {
+  height:44px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:grab;
+  flex-shrink:0;
+  position:relative;
+  user-select:none;
+}
+.drawer-handle:active { cursor:grabbing; }
+.drawer-pill {
+  width:36px; height:4px;
+  background:var(--border2);
+  border-radius:2px;
+  transition:background 0.2s;
+}
+.drawer-handle:active .drawer-pill { background:var(--cyan); }
+.drawer-mode-label {
+  position:absolute;
+  right:16px;
+  font-family:var(--mono);
+  font-size:10px;
+  color:var(--text3);
+  letter-spacing:1px;
+}
+.drawer-mode-label.has-options { color:var(--cyan); }
+
+.drawer-body {
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  padding:0 14px 14px;
+}
+.drawer-body::-webkit-scrollbar { display:none; }

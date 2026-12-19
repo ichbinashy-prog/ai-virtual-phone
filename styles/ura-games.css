@@ -1,0 +1,223 @@
+/* ═══════════════════════════════════════════
+   Ura 复刻玩法（诊疗室 / 弹幕求生）宿主外壳
+   ═══════════════════════════════════════════ */
+
+.ura-game-app {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: #0b0b10;
+    color: #f2f0f7;
+    z-index: 30;
+    overflow: hidden;
+    font-family: inherit;
+}
+
+.ura-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--page-header-content-height, 42px);
+    margin-top: var(--page-header-safe-top, 48px);
+    padding: 0 12px;
+    flex: 0 0 auto;
+}
+
+.ura-header-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ura-icon-btn {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    border: none;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #f2f0f7;
+    cursor: pointer;
+}
+
+.ura-icon-btn:active,
+.ura-style-btn:active {
+    transform: scale(0.96);
+}
+
+.ura-style-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    flex: 0 0 auto;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #f2f0f7;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.ura-frame {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    border: none;
+    background: #fff;
+}
+
+/* ── 文风设置层 ── */
+.ura-style-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+
+.ura-style-mask {
+    position: absolute;
+    inset: 0;
+    border: none;
+    background: rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+}
+
+.ura-style-sheet {
+    position: relative;
+    max-height: 82%;
+    overflow-y: auto;
+    padding: 16px 16px 18px;
+    border-radius: 18px 18px 0 0;
+    background: #15151d;
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.45);
+}
+
+.ura-style-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.ura-style-title {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.ura-style-sub {
+    margin-top: 3px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: rgba(242, 240, 247, 0.55);
+}
+
+.ura-style-close {
+    margin-left: auto;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    border: none;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #f2f0f7;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.ura-style-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.ura-style-chip {
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    color: #f2f0f7;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.ura-style-chip:active {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.ura-style-textarea {
+    width: 100%;
+    min-height: 108px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    background: #0f0f16;
+    color: #f2f0f7;
+    font-size: 13px;
+    line-height: 1.6;
+    resize: vertical;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.ura-style-textarea:focus {
+    border-color: rgba(217, 176, 106, 0.55);
+}
+
+.ura-style-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.ura-style-ghost,
+.ura-style-save {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.ura-style-ghost {
+    flex: 0 0 auto;
+    padding: 0 14px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: transparent;
+    color: rgba(242, 240, 247, 0.8);
+}
+
+.ura-style-save {
+    flex: 1;
+    border: none;
+    background: #d9b06a;
+    color: #1a1408;
+    font-weight: 700;
+}
+
+.ura-style-hint {
+    margin-top: 8px;
+    text-align: center;
+    font-size: 11px;
+    color: rgba(242, 240, 247, 0.4);
+}

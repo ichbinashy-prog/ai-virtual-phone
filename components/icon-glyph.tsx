@@ -29,6 +29,8 @@ import {
   mdiHammerWrench,
   mdiGlassCocktail,
   mdiStorefrontOutline,
+  mdiStethoscope,
+  mdiMessageBulleted,
 } from "@mdi/js";
 
 type IconGlyphProps = {
@@ -54,6 +56,8 @@ const MDI_PATHS: Record<IconId | "appmarket", string> = {
   characters: mdiAccount,
   dwelling: mdiHome,
   realitybridge: mdiBridge,
+  medical_room: mdiStethoscope,
+  danmu_survival: mdiMessageBulleted,
 };
 
 export function IconGlyph({ id, className }: IconGlyphProps) {
