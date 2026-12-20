@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useContext } from "react";
-import { Plus, RefreshCw, Rss, AlertCircle, FileEdit, Trash2, X, Check } from "lucide-react";
+import { useState, useEffect, useCallback, useContext, useRef } from "react";
+import { Plus, RefreshCw, Rss, AlertCircle, FileEdit, Trash2, X, Check, GripVertical } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import type { ApiConfig } from "@/lib/settings-types";
 import { loadApiConfigs, removeApiConfigReferences, saveApiConfigs } from "@/lib/settings-storage";
@@ -61,6 +61,51 @@ export function ApiSettings() {
         setConfigs(newConfigs);
         saveApiConfigs(newConfigs);
     }, []);
+
+    // 拖动排序：用 Pointer Events，鼠标和 iOS 触屏通用；只有按住把手才进入拖拽，
+    // 卡片本身点击仍是编辑。
+    const [draggingId, setDraggingId] = useState<string | null>(null);
+    const dragRef = useRef<{ id: string; pointerId: number } | null>(null);
+    const dragOrderRef = useRef<ApiConfig[] | null>(null);
+
+    const startDrag = (event: React.PointerEvent<HTMLButtonElement>, id: string) => {
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragRef.current = { id, pointerId: event.pointerId };
+        dragOrderRef.current = configs;
+        setDraggingId(id);
+    };
+
+    const moveDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+        const drag = dragRef.current;
+        if (!drag) return;
+        const element = document.elementFromPoint(event.clientX, event.clientY);
+        const card = element?.closest<HTMLElement>("[data-api-config-id]");
+        const targetId = card?.dataset.apiConfigId;
+        if (!targetId || targetId === drag.id) return;
+        const list = dragOrderRef.current ?? configs;
+        const from = list.findIndex(c => c.id === drag.id);
+        const to = list.findIndex(c => c.id === targetId);
+        if (from < 0 || to < 0 || from === to) return;
+        const next = [...list];
+        const [moved] = next.splice(from, 1);
+        next.splice(to, 0, moved);
+        dragOrderRef.current = next;
+        setConfigs(next);
+    };
+
+    const endDrag = (event?: React.PointerEvent<HTMLButtonElement>) => {
+        if (!dragRef.current) return;
+        if (event && event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        dragRef.current = null;
+        setDraggingId(null);
+        const next = dragOrderRef.current;
+        dragOrderRef.current = null;
+        if (next) saveApiConfigs(next);
+    };
 
     const addConfig = useCallback(() => {
         const newConfig: ApiConfig = {
@@ -215,6 +260,7 @@ export function ApiSettings() {
         <div className="flex flex-col gap-6">
             <div className="flex items-center">
                 <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">API Settings</h2>
+                <span className="menu-desc ml-2">拖动卡片右上角可调整顺序</span>
             </div>
 
             {configs.length === 0 ? (
@@ -235,8 +281,14 @@ export function ApiSettings() {
                     {configs.map(config => (
                         <div
                             key={config.id}
-                            className="ui-config-card min-w-0 cursor-pointer"
-                            style={{ aspectRatio: "3 / 2", padding: "12px", justifyContent: "space-between" }}
+                            data-api-config-id={config.id}
+                            className="ui-config-card relative min-w-0 cursor-pointer"
+                            style={{
+                                aspectRatio: "3 / 2",
+                                padding: "12px",
+                                justifyContent: "space-between",
+                                opacity: draggingId === config.id ? 0.45 : 1,
+                            }}
                             role="button"
                             tabIndex={0}
                             aria-label={`编辑 ${config.name || config.provider}`}
@@ -249,7 +301,21 @@ export function ApiSettings() {
                                 }
                             }}
                         >
-                            <div className="min-w-0 flex flex-col gap-1">
+                            <button
+                                type="button"
+                                aria-label={`拖动调整 ${config.name || config.provider} 的顺序`}
+                                title="拖动调整顺序"
+                                className="absolute right-1.5 top-1.5 flex h-7 w-7 touch-none items-center justify-center rounded-full text-black/35 hover:bg-black/5 hover:text-black/60 active:cursor-grabbing"
+                                style={{ touchAction: "none" }}
+                                onPointerDown={(event) => startDrag(event, config.id)}
+                                onPointerMove={moveDrag}
+                                onPointerUp={endDrag}
+                                onPointerCancel={endDrag}
+                                onClick={(event) => event.stopPropagation()}
+                            >
+                                <GripVertical size={15} />
+                            </button>
+                            <div className="min-w-0 flex flex-col gap-1 pr-5">
                                 <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
                                 <span className="menu-desc truncate">{config.defaultModel || config.provider || "未设置模型"}</span>
                             </div>
