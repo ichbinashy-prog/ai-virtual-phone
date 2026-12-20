@@ -449,27 +449,6 @@ function linkifyBareUrls(text: string): string {
     });
 }
 
-type MarkdownRawNode = {
-    type?: string;
-    properties?: Record<string, unknown>;
-    children?: MarkdownRawNode[];
-};
-
-// 原始 HTML 里的 ref 属性会被 react-markdown 透传给 React，React 19 不接受字符串 ref，
-// 遇到工具输出里打印的 XML（如 <dimension ref="A1:I47"/>）会让整个聊天页崩溃。这里只剥掉 ref。
-const rehypeStripRef: any = () => (tree: MarkdownRawNode) => {
-    const stack: MarkdownRawNode[] = [tree];
-    while (stack.length > 0) {
-        const node = stack.pop()!;
-        if (node.type === "element" && node.properties && "ref" in node.properties) {
-            delete node.properties.ref;
-        }
-        if (Array.isArray(node.children)) {
-            stack.push(...node.children);
-        }
-    }
-};
-
 const MARKDOWN_COMPONENTS = {
     p: ({ node, className, ...props }: any) => (
         <div
@@ -549,7 +528,7 @@ function MarkdownTextContent({
             <div className="chat-markdown hide-scrollbar break-words" ref={containerRef}>
                 {styles && <style dangerouslySetInnerHTML={{ __html: styles }} />}
                 {mdCleaned && (
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks, remarkCjkFriendly]} rehypePlugins={[rehypeRaw, rehypeStripRef]} components={MARKDOWN_COMPONENTS}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks, remarkCjkFriendly]} rehypePlugins={[rehypeRaw]} components={MARKDOWN_COMPONENTS}>
                         {mdCleaned}
                     </ReactMarkdown>
                 )}
@@ -572,7 +551,7 @@ function MarkdownTextContent({
                     <div key={`md-${i}`}>
                         {styles && <style dangerouslySetInnerHTML={{ __html: styles }} />}
                         {mdContent && (
-                            <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks, remarkCjkFriendly]} rehypePlugins={[rehypeRaw, rehypeStripRef]} components={MARKDOWN_COMPONENTS}>
+                            <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks, remarkCjkFriendly]} rehypePlugins={[rehypeRaw]} components={MARKDOWN_COMPONENTS}>
                                 {mdContent}
                             </ReactMarkdown>
                         )}
