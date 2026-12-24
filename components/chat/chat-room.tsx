@@ -6256,7 +6256,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                     : ""
                                             }`}
                                         {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
-                                        {/* 美化主题按种类给系统提示换图标用（回应、拍一拍……） */}
+                                        // 美化主题按种类给系统提示换图标用（回应、拍一拍……）
                                         {...(msg.mediaType ? { "data-media-type": msg.mediaType } : {})}
                                     >
                                         {isSystemInstruction ? (
@@ -6273,10 +6273,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                     ? (() => {
                                                         if (isUserReactionNotice(msg)) {
                                                             const targetName = msg.mediaData?.recipientName || character?.name || "对方";
-                                                            return <>你回应了{sysNoticeCharName(targetName)}的消息：<EmojiGlyph emoji={msg.mediaData?.reactionEmoji || ""} /></>;
+                                                            return <>你回应了{targetName}的消息：<EmojiGlyph emoji={msg.mediaData?.reactionEmoji || ""} /></>;
                                                         }
                                                         const reactor = msg.mediaData?.reactionBy || msg.senderName || character?.name || "对方";
-                                                        return <>{sysNoticeCharName(reactor)}回应了你的消息：<EmojiGlyph emoji={msg.mediaData?.reactionEmoji || ""} /></>;
+                                                        return <>{reactor}回应了你的消息：<EmojiGlyph emoji={msg.mediaData?.reactionEmoji || ""} /></>;
                                                     })()
                                                     : msg.mediaType === "poke"
                                                     ? (() => {

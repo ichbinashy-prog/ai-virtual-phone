@@ -2099,7 +2099,7 @@ const NON_REACTABLE_MEDIA = new Set([
     "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request",
 ]);
 function isReactableAssistantBubble(msg: ChatMessage): boolean {
-    if (msg.role !== "assistant" || isCalendarChangeNotice(msg)) return false;
+    if (msg.role !== "assistant") return false;
     if (msg.mediaType) return !NON_REACTABLE_MEDIA.has(msg.mediaType);
     return msg.content.trim().length > 0;
 }
