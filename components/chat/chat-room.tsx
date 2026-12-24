@@ -11,7 +11,8 @@ import { translateReasoningText } from "@/lib/reasoning-translate";
 import { MessageBubble, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { PhotoInputModal, TextPhotoModal, VoiceRecordModal, RedPacketModal, LocationInputModal, SystemInstructionModal } from "./rich-input-modals";
-import { EmojiPanel, StickerPanel } from "./emoji-panel";
+import { EmojiGlyph, EmojiPanel, StickerPanel } from "./emoji-panel";
+import { collectReactionChips, formatReactionNoticeText, getQuickReactions, matchAllowedReaction, resolveReactionTarget, stripEmojiVariation } from "@/lib/chat-reactions";
 import { StickerSearchSuggest } from "./sticker-search-suggest";
 import { StateValuesPanel } from "./state-values-panel";
 import { generateChatCompletion, generateOfflineChatCompletion, flattenCompletionResult, ChatEngineError } from "@/lib/chat-engine";
@@ -41,7 +42,7 @@ import { VoiceCallScreen } from "./voice-call-screen";
 import { VideoCallScreen } from "./video-call-screen";
 import { GroupCallScreen } from "./group-call-screen";
 import { TransferTargetModal } from "./transfer-target-modal";
-import { ConfirmDialog } from "@/components/ui/modal";
+import { BottomSheet, ConfirmDialog } from "@/components/ui/modal";
 import { deleteWeixinCloudMessagesFromCloud, emitWeixinSyncToast, syncAllWeixinBotRuntimesToCloud } from "@/lib/weixin-cloud-sync";
 import { loadBindingConfig, loadPresets, loadRegexes, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
 import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseGroupChatResponse, buildEditableGroupRoundText } from "@/lib/group-chat-engine";
@@ -95,7 +96,7 @@ function isCallSysMsg(msg: ChatMessage): boolean {
     return CALL_SYS_RE.test(msg.content);
 }
 /** Returns the effective UI role: call messages render as "system" regardless of stored role */
-const ACTION_MEDIA_TYPES = new Set(["poke", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "group_admin_notice"]);
+const ACTION_MEDIA_TYPES = new Set(["poke", "reaction", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "group_admin_notice"]);
 function uiRole(msg: ChatMessage): string {
     if (msg.role === "system" || ACTION_MEDIA_TYPES.has(msg.mediaType || "")) return "system";
     if (isCallSysMsg(msg)) return "system";
@@ -1333,6 +1334,22 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [mediaDetailMsg, setMediaDetailMsg] = useState<ChatMessage | null>(null);
     // Quote reply
     const [quotingMessage, setQuotingMessage] = useState<ChatMessage | null>(null);
+    // 回应（贴表情）：双击角色消息弹出的快捷表情（位置相对聊天窗）、长按「贴表情」的整个表情库
+    const [reactionPicker, setReactionPicker] = useState<{ messageId: string; top: number; left: number } | null>(null);
+    const [reactionSheetFor, setReactionSheetFor] = useState<string | null>(null);
+    /** AI 回复里的 [回应:表情:原文] → 一条「XX回应了你的消息：💗」。表情不在这个聊天的快捷表情里、或者找不到 {{user}} 的消息就丢掉 */
+    const buildReactionPart = (part: ParsedMessagePart, reactorName: string): ParsedMessagePart | null => {
+        const emoji = matchAllowedReaction(part.mediaData?.reactionEmoji || "", getQuickReactions(session));
+        if (!emoji) return null;
+        const preview = part.mediaData?.reactionPreview || "";
+        const target = resolveReactionTarget(loadChatMessages(session.id), preview);
+        if (!target) return null;
+        return {
+            content: formatReactionNoticeText(reactorName, emoji),
+            mediaType: "reaction",
+            mediaData: { reactionEmoji: emoji, reactionPreview: preview, reactionTargetId: target.id, reactionBy: reactorName },
+        };
+    };
     // Emoji panel
     const [showEmojiPanel, setShowEmojiPanel] = useState(false);
     const [showStickerPanel, setShowStickerPanel] = useState(false);
@@ -1479,6 +1496,44 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [contextMenuAnchor, setContextMenuAnchor] = useState<ContextMenuAnchor | null>(null);
     const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
     const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(new Set());
+
+    // ── 回应（贴表情） ──
+    const quickReactions = getQuickReactions(session);
+    const showReactionCount = session.showReactionCount === true;
+    const reactionChips = useMemo(() => collectReactionChips(messages), [messages]);
+    /** {{user}} 给角色的某条消息贴表情；再点同一个 = 取消 */
+    const selectUserReaction = (messageId: string, emoji: string) => {
+        const current = messages.find(m => m.id === messageId)?.userReaction;
+        const next = current && stripEmojiVariation(current) === stripEmojiVariation(emoji) ? undefined : emoji;
+        if (updateChatMessage(messageId, { userReaction: next })) {
+            setMessages(prev => prev.map(m => (m.id === messageId ? { ...m, userReaction: next } : m)));
+        }
+        setReactionPicker(null);
+    };
+    /** 双击角色气泡：在气泡右边竖着弹三个快捷表情（挂在聊天窗上，按气泡位置算，滚动就收起） */
+    const openReactionPicker = (messageId: string, bubble: HTMLElement) => {
+        const wrapper = wrapperRef.current;
+        if (!wrapper) return;
+        const rect = bubble.getBoundingClientRect();
+        const box = wrapper.getBoundingClientRect();
+        const left = Math.min(rect.right - box.left + 10, box.width - 44);
+        const top = Math.min(Math.max(rect.top + rect.height / 2 - box.top, 130), box.height - 70);
+        setReactionPicker({ messageId, top, left });
+    };
+    useEffect(() => {
+        if (!reactionPicker) return;
+        const close = () => setReactionPicker(null);
+        const onPointerDown = (e: PointerEvent) => {
+            if (!(e.target instanceof Element) || !e.target.closest(".chat-reaction-picker")) close();
+        };
+        const scroller = wrapperRef.current?.querySelector(":scope > .page-body");
+        document.addEventListener("pointerdown", onPointerDown, true);
+        scroller?.addEventListener("scroll", close, { passive: true });
+        return () => {
+            document.removeEventListener("pointerdown", onPointerDown, true);
+            scroller?.removeEventListener("scroll", close);
+        };
+    }, [reactionPicker]);
     const [showConfirmMultiDelete, setShowConfirmMultiDelete] = useState(false);
     const [expandedMonologueId, setExpandedThinkingId] = useState<string | null>(null);
     // 思维链底部弹窗：存当前查看的 reasoning 文本，null = 关闭
@@ -2642,6 +2697,29 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     msgsSetter(prev => [...prev, msg]);
                     continue;
                 }
+                // 回应（贴表情）：跟拍一拍一样落成系统样式的提示
+                if (part.mediaType === "reaction") {
+                    const reactionPart = buildReactionPart(part, r.characterName);
+                    if (!reactionPart) continue;
+                    if (!isFirst && !revealOptions?.instantReveal) await abortableDelay(800, guard?.signal);
+                    throwIfGenerationStopped(guard);
+                    isFirst = false;
+                    const msg = pushChatMessage({
+                        sessionId: session.id, role: "assistant",
+                        content: reactionPart.content,
+                        mediaType: "reaction",
+                        mediaData: reactionPart.mediaData,
+                        responseBatchId,
+                        rawResponseText: r.responseText,
+                        responseRoundId,
+                        editableResponseText,
+                        senderCharacterId: r.characterId,
+                        senderName: r.characterName,
+                    });
+                    savedAnyPart = true;
+                    msgsSetter(prev => [...prev, msg]);
+                    continue;
+                }
                 // Poke: keep it as a poke media message so UI renders it as a system notice.
                 if (part.mediaType === "poke") {
                     const pokeSender = (part.mediaData?.pokeSender === "我" ? r.characterName : part.mediaData?.pokeSender) || r.characterName;
@@ -2991,6 +3069,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     );
                     continue;
                 }
+            }
+            // 回应（贴表情）：落成一条系统样式的提示，按回复里的顺序
+            if (p.mediaType === "reaction") {
+                const reactionPart = buildReactionPart(p, charN);
+                if (reactionPart) pushFilteredPart(reactionPart);
+                continue;
             }
             // Poke: keep mediaType so UI renders it as a system notice, while preserving response order.
             if (p.mediaType === "poke") {
@@ -4614,6 +4698,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             if (part.mediaType === "decline_transfer") {
                 return [{ content: "[拒收转账]" }];
             }
+            if (part.mediaType === "reaction") {
+                const reactionPart = buildReactionPart(part, senderNameOverride || character?.name || "对方");
+                return reactionPart ? [reactionPart] : [];
+            }
             if (part.mediaType === "poke") {
                 const sender = (part.mediaData?.pokeSender === "我" ? senderNameOverride : part.mediaData?.pokeSender)
                     || senderNameOverride
@@ -5055,7 +5143,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         <span>拷贝</span>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                     </button>
-
                     <button onClick={() => { setQuotingMessage(m); setActiveMessageId(null); }} className="imessage-action-item">
                         <span>回复 (引用)</span>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
@@ -5066,13 +5153,19 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                     </button>
 
+                    {m.role === "assistant" && (
+                        <button onClick={() => { setReactionSheetFor(storedMessageId); setActiveMessageId(null); }} className="imessage-action-item">
+                            <span>贴表情</span>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                        </button>
+                    )}
+
                     {m.mediaType === "audio" && m.mediaData?.label && (
                         <button onClick={() => { setVoiceTextIds(prev => { const next = new Set(prev); if (next.has(m.id)) next.delete(m.id); else next.add(m.id); return next; }); setActiveMessageId(null); }} className="imessage-action-item">
                             <span>转文字</span>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                         </button>
                     )}
-
                     {m.role === "user" && (
                         <button onClick={() => handleRetractMessage(storedMessageId)} className="imessage-action-item">
                             <span>撤回</span>
@@ -6112,7 +6205,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                             />
                                         ) : (
                                             <>
-                                                {msg.mediaType === "poke"
+                                                {msg.mediaType === "reaction"
+                                                    ? (() => {
+                                                        const reactor = msg.mediaData?.reactionBy || msg.senderName || character?.name || "对方";
+                                                        return <>{sysNoticeCharName(reactor)}回应了你的消息：<EmojiGlyph emoji={msg.mediaData?.reactionEmoji || ""} /></>;
+                                                    })()
+                                                    : msg.mediaType === "poke"
                                                     ? (() => {
                                                         const sender = msg.mediaData?.pokeSender || (msg.role === "user" ? "你" : (character?.name || "对方"));
                                                         const target = msg.mediaData?.pokeTarget || (msg.role === "user" ? (character?.name || "对方") : "你");
@@ -6223,6 +6321,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                     }
                                                 },
                                                 onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); },
+                                                ...(msg.role === "assistant" && !isMultiSelectMode ? {
+                                                    onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => {
+                                                        e.stopPropagation();
+                                                        openReactionPicker(getStoredActionMessageId(msg), e.currentTarget);
+                                                    },
+                                                } : {}),
                                             } : {})}
                                             className={`chat-bubble-role-${msg.role} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${renderMsg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${renderMsg.mediaType === "image" || isStandaloneHtmlPreview ? "rounded-none" : "rounded-md"} break-words relative cursor-pointer select-none`}
                                             style={isStandaloneHtmlPreview ? STANDALONE_CARD_BUBBLE_STYLE : undefined}
@@ -6255,6 +6359,20 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 defaultTranslationExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                             />
                                         </div>
+                                        {(() => {
+                                            const chips = reactionChips.get(msg.id);
+                                            if (!chips) return null;
+                                            return (
+                                                <div className="chat-reactions">
+                                                    {chips.map(chip => (
+                                                        <span key={chip.emoji} className="chat-reaction-chip">
+                                                            <EmojiGlyph emoji={chip.emoji} />
+                                                            {showReactionCount && <span className="chat-reaction-count">{chip.count}</span>}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            );
+                                        })()}
                                         </div>}
                                         {msg.role !== "user" && !isSilentThought && !isEmptyBubble && hasFoldedPanel && (
                                             <button
@@ -6511,6 +6629,42 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 />
             )}
 
+            {/* 回应：双击角色消息弹出的快捷表情（挂在聊天窗里，吃单聊 CSS） */}
+            {reactionPicker && wrapperRef.current && createPortal(
+                <div className="chat-reaction-picker" style={{ top: reactionPicker.top, left: reactionPicker.left }}>
+                    {(() => {
+                        const current = messages.find(m => m.id === reactionPicker.messageId)?.userReaction;
+                        return quickReactions.map(emoji => (
+                            <button
+                                key={emoji}
+                                type="button"
+                                className="chat-reaction-picker-btn"
+                                aria-label={`贴 ${emoji}`}
+                                {...(current && stripEmojiVariation(current) === stripEmojiVariation(emoji) ? { "data-selected": "" } : {})}
+                                onClick={() => selectUserReaction(reactionPicker.messageId, emoji)}
+                            >
+                                <EmojiGlyph emoji={emoji} />
+                            </button>
+                        ));
+                    })()}
+                </div>,
+                wrapperRef.current,
+            )}
+            {/* 回应：长按菜单「贴表情」→ 整个表情库 */}
+            {reactionSheetFor && (() => {
+                const current = messages.find(m => m.id === reactionSheetFor)?.userReaction;
+                return (
+                    <BottomSheet title="贴表情" onClose={() => setReactionSheetFor(null)}>
+                        <EmojiPanel
+                            highlighted={current ? [current] : []}
+                            onSelect={(emoji) => {
+                                selectUserReaction(reactionSheetFor, emoji);
+                                setReactionSheetFor(null);
+                            }}
+                        />
+                    </BottomSheet>
+                );
+            })()}
             {/* Settings Panel — portaled outside session-scoped CSS, preserves chat room mount */}
             {showSettings && wrapperRef.current?.parentElement && createPortal(
                 <div className="chat-settings-layer absolute inset-0 z-50">

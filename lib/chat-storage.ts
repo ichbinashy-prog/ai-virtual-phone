@@ -54,6 +54,10 @@ export type ChatSession = {
     collapseBilingualTranslation?: boolean;
     /** 丢弃角色输出的无效表情包（名称不在角色表情包与内置表情中时直接滤除该消息） */
     discardInvalidStickers?: boolean;
+    /** 快捷回应：双击角色消息时出现的三个表情，也是角色能贴的三个；空 = 💗❕💦 */
+    quickReactions?: string[];
+    /** 回应小方框里显示数量（💗 1）；默认不显示 */
+    showReactionCount?: boolean;
     bilingualTranslationPrompt?: string;
     offlineBilingualTranslationPrompt?: string;
     nativeExpandedToolSourceIds?: string[];
@@ -102,9 +106,12 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
+    /** {{user}} 给这条（角色的）消息贴的表情 */
+    userReaction?: string;
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location"
         | "poke" | "sticker" | "quote" | "dice"
+        | "reaction" // 角色给 {{user}} 某条消息贴的表情（显示成灰色系统提示）
         | "voice_call" | "video_call"
         | "accept_red_packet" | "decline_red_packet" | "accept_transfer" | "decline_transfer"
         | "music" | "music_share" | "music_notify" | "music_not_found"
@@ -133,6 +140,10 @@ export type ChatMessage = {
         diceFace?: number;        // 骰子点数（1-6），气泡翻滚后定格并与全屏动效一致
         pokeSender?: string;      // 拍一拍发起人名字
         pokeTarget?: string;      // 拍一拍目标名字
+        reactionEmoji?: string;   // 回应：贴的表情
+        reactionPreview?: string; // 回应：模型写的原文片段（用来找是哪条）
+        reactionTargetId?: string;// 回应：被回应的消息 ID（落库时算好；没有就按原文找）
+        reactionBy?: string;      // 回应：谁贴的（显示名）
         contactCardName?: string; // 名片被推荐人名字（渲染时按推荐人同世界实时解析，未建档也可成卡）
         senderName?: string;      // 转账发起人显示名（群聊）
         recipientId?: string;     // 转账收款人角色 ID
@@ -265,6 +276,7 @@ const MEDIA_PREVIEW_MAP: Record<string, string> = {
     image: "[图片]", audio: "[语音]", video: "[视频]",
     red_packet: "[红包]", transfer: "[转账]", location: "[位置]",
     poke: "[拍了拍你]", sticker: "[表情]", quote: "[引用]", dice: "[掷骰子]",
+    reaction: "[回应]",
     contact_card: "[名片]",
     music: "[音乐]",
     music_share: "[音乐分享]",
@@ -334,6 +346,14 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     if (callReject) return `你拒绝了${callReject[1]}`;
     const callCancel = msg.content?.match(/\[我取消了((?:群?(?:语音|视频))通话)\]/);
     if (callCancel) return `你取消了${callCancel[1]}`;
+
+    if (msg.mediaType === "reaction" && msg.mediaData?.reactionEmoji) {
+        const sess = _sessionsCache.find(s => s.id === msg.sessionId);
+        const reactor = msg.mediaData.reactionBy || msg.senderName || (!sess?.isGroup
+            ? loadCharacters().find(c => c.id === sess?.contactId)?.name
+            : undefined) || "对方";
+        return `${reactor}回应了你的消息：${msg.mediaData.reactionEmoji}`;
+    }
 
     // Poke: "你 拍了拍 XX" / "XX 拍了拍 你" (no brackets, user name → "你")
     if (msg.mediaType === "poke") {
@@ -1257,6 +1277,10 @@ function messageToEditableRawPart(message: ChatMessage): string {
         const target = message.mediaData?.pokeTarget?.trim();
         if (sender && target) return `[${sender}拍了拍${target}]`;
     }
+    if (message.mediaType === "reaction") {
+        const emoji = message.mediaData?.reactionEmoji?.trim();
+        return emoji ? `[回应:${emoji}:${message.mediaData?.reactionPreview?.trim() || ""}]` : "";
+    }
     if (message.mediaType === "image") {
         const label = message.mediaData?.label?.trim() || message.content.trim();
         if (label) return `[照片:${label}]`;
@@ -1303,7 +1327,7 @@ export function editableRawForResponseBatch(sessionId: string, responseBatchId: 
         && message.role === "assistant"
     );
     const missingMedia = batch.some(message => {
-        if (!message.mediaType || message.mediaType === "image" || message.mediaType === "poke") return false;
+        if (!message.mediaType || message.mediaType === "image" || message.mediaType === "poke" || message.mediaType === "reaction") return false;
         if (message.mediaType === "tool_notice" || message.mediaType === "tool_result" || message.mediaType === "tool_call") return false;
         const formatted = formatRichMediaForHistory(message, "", "").trim();
         const label = String(message.mediaData?.label ?? "").trim();
@@ -1315,6 +1339,7 @@ export function editableRawForResponseBatch(sessionId: string, responseBatchId: 
 }
 
 function normalizeParsedRawPartForCompare(part: ReturnType<typeof parseAIResponse>["parts"][number]): string {
+    if (part.mediaType === "reaction") return "";
     if (part.mediaType === "poke") {
         const sender = part.mediaData?.pokeSender?.trim();
         const target = part.mediaData?.pokeTarget?.trim();
@@ -1332,6 +1357,7 @@ function rawTextStillContainsDeletedPart(rawText: string, deleted: ChatMessage):
     try {
         return parseAIResponse(rawText, []).parts.some(part => {
             if (deleted.mediaType === "poke" && part.mediaType === "poke") return true;
+            if (deleted.mediaType === "reaction" && part.mediaType === "reaction") return true;
             const normalized = normalizeParsedRawPartForCompare(part);
             if (!normalized) return false;
             return normalized === deletedText
@@ -1439,7 +1465,7 @@ export const CALL_SYSTEM_TEXT_RE = /\[我(?:向.+)?(?:发起了|挂断了|拒绝
 /** 拍一拍/群管理通知/通话留痕渲染成灰色系统小字，没有 💭 面板入口——
  *  状态栏/内心独白/状态值挂上去会被显示层吞掉，挂载时必须跳过它们 */
 export function canCarryFoldedPanel(part: { content?: string; mediaType?: ChatMessage["mediaType"] }): boolean {
-    if (part.mediaType === "poke" || part.mediaType === "group_admin_notice") return false;
+    if (part.mediaType === "poke" || part.mediaType === "group_admin_notice" || part.mediaType === "reaction") return false;
     return !CALL_SYSTEM_TEXT_RE.test(part.content || "");
 }
 
@@ -1880,7 +1906,7 @@ export async function persistMessageVoiceAudio(
 
 export function updateChatMessage(
     messageId: string,
-    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData">>,
+    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData" | "userReaction">>,
 ): ChatMessage | null {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return null;
