@@ -12,6 +12,7 @@ import { loadCharacters } from "./character-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { emitChatPluginEvent, runChatPluginTransformSync } from "./chat-plugin-hooks";
 import { parseAIResponse } from "./rich-message-parser";
+import { formatRichMediaForHistory } from "./llm-prompt-assembler";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 
 export const DEFAULT_VISION_IMAGE_PROMPT_LIMIT = 1;
@@ -1260,6 +1261,13 @@ function messageToEditableRawPart(message: ChatMessage): string {
         const label = message.mediaData?.label?.trim() || message.content.trim();
         if (label) return `[照片:${label}]`;
     }
+    // 语音条、表情包、位置、音乐、红包这些，文字在 mediaData 里、content 是空的：
+    // 按给模型看的那套写法还原成 AI 原文，不然删掉同一次回复里的别条，重建原文时它们就丢了，
+    // 再「编辑回复」一保存，这条也跟着没了
+    if (message.mediaType) {
+        const formatted = formatRichMediaForHistory(message, "", "").trim();
+        if (formatted) return formatted;
+    }
     return message.content.trim();
 }
 
@@ -1284,6 +1292,26 @@ function rebuildEditableRawFromRemainingBatch(messages: ChatMessage[]): string {
         .filter(part => part.length > 0);
 
     return [...headerParts, ...bodyParts].join("\n\n").trim();
+}
+
+/** 「编辑回复」打开时用：以前删过同一次回复里的别条，原文里可能已经丢了语音条、表情包这类。
+ *  缺了就按还在的这几条重建；没缺就原样给，不动原文里的其它写法 */
+export function editableRawForResponseBatch(sessionId: string, responseBatchId: string, rawResponseText: string): string {
+    const batch = _messagesCache.filter(message =>
+        message.sessionId === sessionId
+        && message.responseBatchId === responseBatchId
+        && message.role === "assistant"
+    );
+    const missingMedia = batch.some(message => {
+        if (!message.mediaType || message.mediaType === "image" || message.mediaType === "poke") return false;
+        if (message.mediaType === "tool_notice" || message.mediaType === "tool_result" || message.mediaType === "tool_call") return false;
+        const formatted = formatRichMediaForHistory(message, "", "").trim();
+        const label = String(message.mediaData?.label ?? "").trim();
+        if (!formatted && !label) return false;
+        return !(formatted && rawResponseText.includes(formatted)) && !(label && rawResponseText.includes(label));
+    });
+    if (!missingMedia) return rawResponseText;
+    return rebuildEditableRawFromRemainingBatch(batch) || rawResponseText;
 }
 
 function normalizeParsedRawPartForCompare(part: ReturnType<typeof parseAIResponse>["parts"][number]): string {
@@ -1405,6 +1433,54 @@ function syncDeletedResponseBatchMetadata(deletedMessages: ChatMessage[]): void 
     dbPutMessages([...changed.values()]);
 }
 
+// 通话留痕（「[我发起了语音通话]」这类）渲染成灰色系统小字
+export const CALL_SYSTEM_TEXT_RE = /\[我(?:向.+)?(?:发起了|挂断了|拒绝了|取消了)(?:群?(?:语音|视频)通话)/;
+
+/** 拍一拍/群管理通知/通话留痕渲染成灰色系统小字，没有 💭 面板入口——
+ *  状态栏/内心独白/状态值挂上去会被显示层吞掉，挂载时必须跳过它们 */
+export function canCarryFoldedPanel(part: { content?: string; mediaType?: ChatMessage["mediaType"] }): boolean {
+    if (part.mediaType === "poke" || part.mediaType === "group_admin_notice") return false;
+    return !CALL_SYSTEM_TEXT_RE.test(part.content || "");
+}
+
+/** 状态栏、内心独白、状态值、思维链只挂在一次回复的第一条气泡上。删掉驮着它们的那条时，
+ *  顺延到这次回复剩下的第一条能显示面板的消息上，不跟着一起没了；整次回复都删光就不管。
+ *  要在 syncDeletedResponseBatchMetadata 之前跑：那边重建原文时按剩下的消息找状态栏。 */
+function carryFoldedPanelToRemainingBatch(deletedMessages: ChatMessage[]): void {
+    const changed = new Map<string, ChatMessage>();
+    for (const deleted of [...deletedMessages].sort(compareChatMessages)) {
+        if (deleted.role !== "assistant" || !deleted.responseBatchId) continue;
+        const hasState = !!(deleted.stateValues && deleted.stateValues.length > 0);
+        if (!deleted.statusPanel && !deleted.innerMonologue && !deleted.reasoningText && !hasState) continue;
+        const target = _messagesCache
+            .filter(message =>
+                message.sessionId === deleted.sessionId
+                && message.responseBatchId === deleted.responseBatchId
+                && message.role === "assistant"
+                && message.mediaType !== "tool_notice"
+                && message.mediaType !== "tool_result"
+                && canCarryFoldedPanel(message)
+            )
+            .sort(compareChatMessages)[0];
+        if (!target) continue;
+        const next = { ...(changed.get(target.id) || target) };
+        if (!next.statusPanel && deleted.statusPanel) {
+            next.statusPanel = deleted.statusPanel;
+            next.statusRegionMode = deleted.statusRegionMode;
+        }
+        if (!next.innerMonologue && deleted.innerMonologue) next.innerMonologue = deleted.innerMonologue;
+        if (!next.reasoningText && deleted.reasoningText) next.reasoningText = deleted.reasoningText;
+        if (hasState && !(next.stateValues && next.stateValues.length > 0)) {
+            next.stateValues = deleted.stateValues;
+            next.freshStateValues = deleted.freshStateValues;
+        }
+        changed.set(target.id, next);
+    }
+    if (changed.size === 0) return;
+    _messagesCache = _messagesCache.map(message => changed.get(message.id) || message);
+    dbPutMessages([...changed.values()]);
+}
+
 function expandToolExecutionDeleteSet(messages: ChatMessage[]): ChatMessage[] {
     const toolExecutionIds = new Set(
         messages
@@ -1437,6 +1513,7 @@ export function deleteChatMessage(messageId: string) {
     const deletedMessages = expandToolExecutionDeleteSet([targetMsg]);
     const deletedIds = new Set(deletedMessages.map(message => message.id));
     _messagesCache = _messagesCache.filter(message => !deletedIds.has(message.id));
+    carryFoldedPanelToRemainingBatch(deletedMessages);
     syncDeletedResponseBatchMetadata(deletedMessages);
     dbDeleteMessagesByIds([...deletedIds]);
 
@@ -1507,6 +1584,7 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
 
     const deletedIdSet = new Set(deletedIds);
     _messagesCache = _messagesCache.filter(m => m.sessionId !== sessionId || !deletedIdSet.has(m.id));
+    carryFoldedPanelToRemainingBatch(deletedMessages);
     syncDeletedResponseBatchMetadata(deletedMessages);
     dbDeleteMessagesByIds(deletedIds);
     reindexSessionMessageOrders(sessionId);
