@@ -4827,6 +4827,179 @@
   background: var(--c-page-body-bg);
   color: var(--c-text-title);
 }
+.emoji-panel-item[data-selected] {
+  background: var(--c-input);
+}
+/* ❕ ❔ 本身是白色的，白底/浅灰底上看不见：压暗 */
+.emoji-white-glyph {
+  filter: brightness(0.62) contrast(1.4);
+}
+
+/* ── 回应（贴表情）：小方框整个放在气泡下面，左边和气泡对齐 ── */
+.chat-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+  align-self: flex-start;
+  max-width: 100%;
+}
+.chat-reaction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--c-input);
+  font-size: calc(14px*var(--app-text-scale,1));
+  line-height: 1;
+}
+.chat-reaction-count {
+  font-size: calc(12px*var(--app-text-scale,1));
+  font-weight: 600;
+  color: var(--c-text);
+}
+/* 刚贴上：这一排从 0 撑开，小方框淡入，里面的表情晚一点弹出来 */
+.chat-reactions[data-fresh] {
+  animation: chatReactionRowIn 0.24s ease-out both;
+}
+.chat-reaction-chip[data-fresh] {
+  transform-origin: left center;
+  animation: chatReactionChipIn 0.22s ease-out both;
+}
+.chat-reaction-emoji {
+  display: inline-block;
+}
+.chat-reaction-chip[data-fresh] .chat-reaction-emoji {
+  animation: chatReactionEmojiIn 0.38s cubic-bezier(0.3, 1.4, 0.5, 1) 0.08s both;
+}
+@keyframes chatReactionRowIn {
+  from { max-height: 0; margin-top: 0; }
+  to { max-height: 60px; margin-top: 5px; }
+}
+@keyframes chatReactionChipIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.7); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes chatReactionEmojiIn {
+  from { opacity: 0; transform: scale(0.2); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-reactions[data-fresh],
+  .chat-reaction-chip[data-fresh],
+  .chat-reaction-chip[data-fresh] .chat-reaction-emoji {
+    animation: none;
+  }
+}
+/* 双击角色消息：气泡右边竖着三个快捷表情 */
+.chat-reaction-picker {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transform: translateY(-50%);
+}
+.chat-reaction-picker-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  background: var(--c-bubble-other, #fff);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.13);
+  cursor: pointer;
+  animation: chatReactionPop 0.16s ease-out both;
+}
+.chat-reaction-picker-btn:nth-child(2) { animation-delay: 0.03s; }
+.chat-reaction-picker-btn:nth-child(3) { animation-delay: 0.06s; }
+/* 已经贴了的那个：底色变浅灰（往文字色混一点，夜间主题下是变亮） */
+.chat-reaction-picker-btn[data-selected] {
+  background: #e4e4e8;
+  background: color-mix(in srgb, var(--c-bubble-other, #fff) 80%, var(--c-text, #000));
+}
+@keyframes chatReactionPop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.chat-quick-reaction-summary {
+  display: inline-flex;
+  gap: 3px;
+  font-size: calc(14px*var(--app-text-scale,1));
+}
+.chat-reaction-pool-more {
+  margin-left: 2px;
+  font-size: calc(11px*var(--app-text-scale,1));
+  color: var(--c-text);
+}
+/* TA 的回应表情：已选的一排，点一下去掉 */
+.chat-reaction-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 44px;
+  align-items: center;
+  padding: 6px 8px 2px;
+}
+.chat-reaction-pool-item {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+  background: var(--c-input);
+  cursor: pointer;
+}
+.chat-reaction-pool-remove {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
+  color: #fff;
+  background: var(--c-icon);
+}
+/* 快捷回应设置：上面三个格子 */
+.quick-reaction-slots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 6px 0 4px;
+}
+.quick-reaction-slot {
+  width: 54px;
+  height: 54px;
+  border: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 28px;
+  line-height: 1;
+  background: var(--c-bubble-other, #fff);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+}
+.quick-reaction-slot[data-active] {
+  box-shadow: 0 0 0 2px var(--c-icon-active), 0 3px 10px rgba(0, 0, 0, 0.12);
+}
 
 /* ── Call subtitle bubble (shared by voice + video) ── */
 .call-subtitle .call-subtitle-bilingual,

@@ -12,6 +12,8 @@ import { loadCharacters } from "./character-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { emitChatPluginEvent, runChatPluginTransformSync } from "./chat-plugin-hooks";
 import { parseAIResponse } from "./rich-message-parser";
+import { formatRichMediaForHistory } from "./llm-prompt-assembler";
+import { isUserReactionNotice, stripEmojiVariation } from "./chat-reactions";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 
 export const DEFAULT_VISION_IMAGE_PROMPT_LIMIT = 1;
@@ -53,6 +55,12 @@ export type ChatSession = {
     collapseBilingualTranslation?: boolean;
     /** 丢弃角色输出的无效表情包（名称不在角色表情包与内置表情中时直接滤除该消息） */
     discardInvalidStickers?: boolean;
+    /** 快捷回应：双击角色消息时出现的三个表情；空 = 💗❕💦 */
+    quickReactions?: string[];
+    /** 角色能贴的表情（不限数量，和快捷回应分开）；空 = 💗❕💦 */
+    charReactions?: string[];
+    /** 回应小方框里显示数量（💗 1）；默认不显示 */
+    showReactionCount?: boolean;
     bilingualTranslationPrompt?: string;
     offlineBilingualTranslationPrompt?: string;
     nativeExpandedToolSourceIds?: string[];
@@ -101,9 +109,12 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
+    /** {{user}} 给这条（角色的）消息贴的表情 */
+    userReaction?: string;
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location"
         | "poke" | "sticker" | "quote" | "dice"
+        | "reaction" // 角色给 {{user}} 某条消息贴的表情（显示成灰色系统提示）
         | "voice_call" | "video_call"
         | "accept_red_packet" | "decline_red_packet" | "accept_transfer" | "decline_transfer"
         | "music" | "music_share" | "music_notify" | "music_not_found"
@@ -132,10 +143,14 @@ export type ChatMessage = {
         diceFace?: number;        // 骰子点数（1-6），气泡翻滚后定格并与全屏动效一致
         pokeSender?: string;      // 拍一拍发起人名字
         pokeTarget?: string;      // 拍一拍目标名字
+        reactionEmoji?: string;   // 回应：贴的表情
+        reactionPreview?: string; // 回应：模型写的原文片段（用来找是哪条）
+        reactionTargetId?: string;// 回应：被回应的消息 ID（落库时算好；没有就按原文找）
+        reactionBy?: string;      // 回应：谁贴的（显示名）
         contactCardName?: string; // 名片被推荐人名字（渲染时按推荐人同世界实时解析，未建档也可成卡）
         senderName?: string;      // 转账发起人显示名（群聊）
         recipientId?: string;     // 转账收款人角色 ID
-        recipientName?: string;   // 转账收款人显示名
+        recipientName?: string;   // 转账收款人显示名；{{user}} 贴表情的提示里 = 被回应的人
         claimedBy?: string[];     // 群红包已领取人名列表
         claimedAmounts?: Record<string, number>; // 拼手气红包：每人领取金额
         walletTransactionId?: string; // 发送红包/转账时扣款流水
@@ -264,6 +279,7 @@ const MEDIA_PREVIEW_MAP: Record<string, string> = {
     image: "[图片]", audio: "[语音]", video: "[视频]",
     red_packet: "[红包]", transfer: "[转账]", location: "[位置]",
     poke: "[拍了拍你]", sticker: "[表情]", quote: "[引用]", dice: "[掷骰子]",
+    reaction: "[回应]",
     contact_card: "[名片]",
     music: "[音乐]",
     music_share: "[音乐分享]",
@@ -333,6 +349,15 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     if (callReject) return `你拒绝了${callReject[1]}`;
     const callCancel = msg.content?.match(/\[我取消了((?:群?(?:语音|视频))通话)\]/);
     if (callCancel) return `你取消了${callCancel[1]}`;
+
+    if (msg.mediaType === "reaction" && msg.mediaData?.reactionEmoji) {
+        if (isUserReactionNotice(msg)) return `你回应了${msg.mediaData.recipientName || "对方"}的消息：${msg.mediaData.reactionEmoji}`;
+        const sess = _sessionsCache.find(s => s.id === msg.sessionId);
+        const reactor = msg.mediaData.reactionBy || msg.senderName || (!sess?.isGroup
+            ? loadCharacters().find(c => c.id === sess?.contactId)?.name
+            : undefined) || "对方";
+        return `${reactor}回应了你的消息：${msg.mediaData.reactionEmoji}`;
+    }
 
     // Poke: "你 拍了拍 XX" / "XX 拍了拍 你" (no brackets, user name → "你")
     if (msg.mediaType === "poke") {
@@ -1256,9 +1281,20 @@ function messageToEditableRawPart(message: ChatMessage): string {
         const target = message.mediaData?.pokeTarget?.trim();
         if (sender && target) return `[${sender}拍了拍${target}]`;
     }
+    if (message.mediaType === "reaction") {
+        const emoji = message.mediaData?.reactionEmoji?.trim();
+        return emoji ? `[回应:${emoji}:${message.mediaData?.reactionPreview?.trim() || ""}]` : "";
+    }
     if (message.mediaType === "image") {
         const label = message.mediaData?.label?.trim() || message.content.trim();
         if (label) return `[照片:${label}]`;
+    }
+    // 语音条、表情包、位置、音乐、红包这些，文字在 mediaData 里、content 是空的：
+    // 按给模型看的那套写法还原成 AI 原文，不然删掉同一次回复里的别条，重建原文时它们就丢了，
+    // 再「编辑回复」一保存，这条也跟着没了
+    if (message.mediaType) {
+        const formatted = formatRichMediaForHistory(message, "", "").trim();
+        if (formatted) return formatted;
     }
     return message.content.trim();
 }
@@ -1286,7 +1322,28 @@ function rebuildEditableRawFromRemainingBatch(messages: ChatMessage[]): string {
     return [...headerParts, ...bodyParts].join("\n\n").trim();
 }
 
+/** 「编辑回复」打开时用：以前删过同一次回复里的别条，原文里可能已经丢了语音条、表情包这类。
+ *  缺了就按还在的这几条重建；没缺就原样给，不动原文里的其它写法 */
+export function editableRawForResponseBatch(sessionId: string, responseBatchId: string, rawResponseText: string): string {
+    const batch = _messagesCache.filter(message =>
+        message.sessionId === sessionId
+        && message.responseBatchId === responseBatchId
+        && message.role === "assistant"
+    );
+    const missingMedia = batch.some(message => {
+        if (!message.mediaType || message.mediaType === "image" || message.mediaType === "poke" || message.mediaType === "reaction") return false;
+        if (message.mediaType === "tool_notice" || message.mediaType === "tool_result" || message.mediaType === "tool_call") return false;
+        const formatted = formatRichMediaForHistory(message, "", "").trim();
+        const label = String(message.mediaData?.label ?? "").trim();
+        if (!formatted && !label) return false;
+        return !(formatted && rawResponseText.includes(formatted)) && !(label && rawResponseText.includes(label));
+    });
+    if (!missingMedia) return rawResponseText;
+    return rebuildEditableRawFromRemainingBatch(batch) || rawResponseText;
+}
+
 function normalizeParsedRawPartForCompare(part: ReturnType<typeof parseAIResponse>["parts"][number]): string {
+    if (part.mediaType === "reaction") return "";
     if (part.mediaType === "poke") {
         const sender = part.mediaData?.pokeSender?.trim();
         const target = part.mediaData?.pokeTarget?.trim();
@@ -1304,6 +1361,7 @@ function rawTextStillContainsDeletedPart(rawText: string, deleted: ChatMessage):
     try {
         return parseAIResponse(rawText, []).parts.some(part => {
             if (deleted.mediaType === "poke" && part.mediaType === "poke") return true;
+            if (deleted.mediaType === "reaction" && part.mediaType === "reaction") return true;
             const normalized = normalizeParsedRawPartForCompare(part);
             if (!normalized) return false;
             return normalized === deletedText
@@ -1405,6 +1463,54 @@ function syncDeletedResponseBatchMetadata(deletedMessages: ChatMessage[]): void 
     dbPutMessages([...changed.values()]);
 }
 
+// 通话留痕（「[我发起了语音通话]」这类）渲染成灰色系统小字
+export const CALL_SYSTEM_TEXT_RE = /\[我(?:向.+)?(?:发起了|挂断了|拒绝了|取消了)(?:群?(?:语音|视频)通话)/;
+
+/** 拍一拍/群管理通知/通话留痕渲染成灰色系统小字，没有 💭 面板入口——
+ *  状态栏/内心独白/状态值挂上去会被显示层吞掉，挂载时必须跳过它们 */
+export function canCarryFoldedPanel(part: { content?: string; mediaType?: ChatMessage["mediaType"] }): boolean {
+    if (part.mediaType === "poke" || part.mediaType === "group_admin_notice" || part.mediaType === "reaction") return false;
+    return !CALL_SYSTEM_TEXT_RE.test(part.content || "");
+}
+
+/** 状态栏、内心独白、状态值、思维链只挂在一次回复的第一条气泡上。删掉驮着它们的那条时，
+ *  顺延到这次回复剩下的第一条能显示面板的消息上，不跟着一起没了；整次回复都删光就不管。
+ *  要在 syncDeletedResponseBatchMetadata 之前跑：那边重建原文时按剩下的消息找状态栏。 */
+function carryFoldedPanelToRemainingBatch(deletedMessages: ChatMessage[]): void {
+    const changed = new Map<string, ChatMessage>();
+    for (const deleted of [...deletedMessages].sort(compareChatMessages)) {
+        if (deleted.role !== "assistant" || !deleted.responseBatchId) continue;
+        const hasState = !!(deleted.stateValues && deleted.stateValues.length > 0);
+        if (!deleted.statusPanel && !deleted.innerMonologue && !deleted.reasoningText && !hasState) continue;
+        const target = _messagesCache
+            .filter(message =>
+                message.sessionId === deleted.sessionId
+                && message.responseBatchId === deleted.responseBatchId
+                && message.role === "assistant"
+                && message.mediaType !== "tool_notice"
+                && message.mediaType !== "tool_result"
+                && canCarryFoldedPanel(message)
+            )
+            .sort(compareChatMessages)[0];
+        if (!target) continue;
+        const next = { ...(changed.get(target.id) || target) };
+        if (!next.statusPanel && deleted.statusPanel) {
+            next.statusPanel = deleted.statusPanel;
+            next.statusRegionMode = deleted.statusRegionMode;
+        }
+        if (!next.innerMonologue && deleted.innerMonologue) next.innerMonologue = deleted.innerMonologue;
+        if (!next.reasoningText && deleted.reasoningText) next.reasoningText = deleted.reasoningText;
+        if (hasState && !(next.stateValues && next.stateValues.length > 0)) {
+            next.stateValues = deleted.stateValues;
+            next.freshStateValues = deleted.freshStateValues;
+        }
+        changed.set(target.id, next);
+    }
+    if (changed.size === 0) return;
+    _messagesCache = _messagesCache.map(message => changed.get(message.id) || message);
+    dbPutMessages([...changed.values()]);
+}
+
 function expandToolExecutionDeleteSet(messages: ChatMessage[]): ChatMessage[] {
     const toolExecutionIds = new Set(
         messages
@@ -1429,6 +1535,28 @@ function expandToolExecutionDeleteSet(messages: ChatMessage[]): ChatMessage[] {
     return expanded;
 }
 
+/** {{user}} 贴表情的那条灰字被删了：跟角色那边一样，被贴那条下面的小方框也跟着没（清掉它的 userReaction）。
+ *  已经换成别的表情了（换表情时先删旧灰字）就不动；要在 _messagesCache 去掉删除项之后跑 */
+function dropUserReactionsOfDeletedNotices(deletedMessages: readonly ChatMessage[]): void {
+    const changed: ChatMessage[] = [];
+    for (const notice of deletedMessages) {
+        if (!isUserReactionNotice(notice)) continue;
+        const targetId = notice.mediaData?.reactionTargetId;
+        const emoji = notice.mediaData?.reactionEmoji;
+        if (!targetId || !emoji) continue;
+        const idx = _messagesCache.findIndex(m => m.id === targetId);
+        if (idx < 0) continue;
+        const target = _messagesCache[idx];
+        if (!target.userReaction || stripEmojiVariation(target.userReaction) !== stripEmojiVariation(emoji)) continue;
+        if (_messagesCache.some(m => isUserReactionNotice(m) && m.mediaData?.reactionTargetId === targetId)) continue;
+        const next = { ...target };
+        delete next.userReaction;
+        _messagesCache[idx] = next;
+        changed.push(next);
+    }
+    if (changed.length > 0) dbPutMessages(changed);
+}
+
 export function deleteChatMessage(messageId: string) {
     const targetMsg = _messagesCache.find(m => m.id === messageId);
     if (!targetMsg) return;
@@ -1437,7 +1565,9 @@ export function deleteChatMessage(messageId: string) {
     const deletedMessages = expandToolExecutionDeleteSet([targetMsg]);
     const deletedIds = new Set(deletedMessages.map(message => message.id));
     _messagesCache = _messagesCache.filter(message => !deletedIds.has(message.id));
+    carryFoldedPanelToRemainingBatch(deletedMessages);
     syncDeletedResponseBatchMetadata(deletedMessages);
+    dropUserReactionsOfDeletedNotices(deletedMessages);
     dbDeleteMessagesByIds([...deletedIds]);
 
     // Recalculate the last message for the session to update the preview
@@ -1474,6 +1604,7 @@ export function deleteChatMessagesFrom(messageId: string) {
 
     _messagesCache = _messagesCache.filter(m => !deletedIdSet.has(m.id));
     syncDeletedResponseBatchMetadata(deletedMessages);
+    dropUserReactionsOfDeletedNotices(deletedMessages);
     dbDeleteMessagesByIds(deletedIds);
 
     const lastMsg = getLastVisibleSessionMessage(sessionId);
@@ -1507,7 +1638,9 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
 
     const deletedIdSet = new Set(deletedIds);
     _messagesCache = _messagesCache.filter(m => m.sessionId !== sessionId || !deletedIdSet.has(m.id));
+    carryFoldedPanelToRemainingBatch(deletedMessages);
     syncDeletedResponseBatchMetadata(deletedMessages);
+    dropUserReactionsOfDeletedNotices(deletedMessages);
     dbDeleteMessagesByIds(deletedIds);
     reindexSessionMessageOrders(sessionId);
 
@@ -1802,7 +1935,7 @@ export async function persistMessageVoiceAudio(
 
 export function updateChatMessage(
     messageId: string,
-    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData">>,
+    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData" | "userReaction">>,
 ): ChatMessage | null {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return null;
@@ -1954,9 +2087,60 @@ export function replaceMessageWithParts(
         newMsgs.push(newMsg);
     }
 
+    carryUserReactions([original], newMsgs);
     reindexSessionMessageOrders(original.sessionId);
     const newIds = new Set(newMsgs.map(msg => msg.id));
     return getSortedSessionMessages(original.sessionId).filter(msg => newIds.has(msg.id));
+}
+
+/** 能贴表情的角色消息（双击能弹出来的那种气泡）；拍一拍 / 回应 / 领取这类系统小字、工具调用、只驮面板的空消息都不算 */
+const NON_REACTABLE_MEDIA = new Set([
+    "poke", "reaction", "tool_call", "tool_result", "tool_notice", "group_admin_notice",
+    "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request",
+]);
+function isReactableAssistantBubble(msg: ChatMessage): boolean {
+    if (msg.role !== "assistant") return false;
+    if (msg.mediaType) return !NON_REACTABLE_MEDIA.has(msg.mediaType);
+    return msg.content.trim().length > 0;
+}
+function reactionMatchText(msg: ChatMessage): string {
+    return (msg.content || String(msg.mediaData?.label ?? "")).replace(/\s+/g, "");
+}
+
+/**
+ * 编辑 / 重新解析时整批消息换了新 id：{{user}} 贴过的表情跟着搬过去（直接改 newMessages 里的对象，调用方随后写库）。
+ * 同一个角色的消息里，先找文字一样的那条；找不到就按「第几条气泡」对上，编辑后条数少了就落在最后一条
+ * （最后一条已经有搬过去的表情了就不贴）。
+ */
+function carryUserReactions(oldMessages: readonly ChatMessage[], newMessages: ChatMessage[]): void {
+    const reacted = oldMessages.filter(m => m.userReaction && isReactableAssistantBubble(m));
+    if (reacted.length === 0) return;
+    const taken = new Set<string>();
+    const moved = new Map<string, string>();
+    for (const old of reacted) {
+        const sender = old.senderCharacterId || "";
+        const oldBubbles = oldMessages.filter(m => isReactableAssistantBubble(m) && (m.senderCharacterId || "") === sender);
+        const newBubbles = newMessages.filter(m => isReactableAssistantBubble(m) && (m.senderCharacterId || "") === sender);
+        if (newBubbles.length === 0) continue;
+        const text = reactionMatchText(old);
+        const target = (text ? newBubbles.find(m => !taken.has(m.id) && reactionMatchText(m) === text) : undefined)
+            ?? newBubbles[Math.min(Math.max(oldBubbles.indexOf(old), 0), newBubbles.length - 1)];
+        // 那个位置已经有别的表情搬过去了 = 原来那条被合并 / 删掉了，就不贴到别的消息上
+        if (!target || taken.has(target.id)) continue;
+        target.userReaction = old.userReaction;
+        taken.add(target.id);
+        moved.set(old.id, target.id);
+    }
+    // 那条「你回应了XX的消息」灰字也改指新 id，之后取消 / 删提示还能对上
+    const changedNotices: ChatMessage[] = [];
+    _messagesCache.forEach((msg, idx) => {
+        const to = isUserReactionNotice(msg) ? moved.get(msg.mediaData?.reactionTargetId || "") : undefined;
+        if (!to) return;
+        const next = { ...msg, mediaData: { ...msg.mediaData, reactionTargetId: to } };
+        _messagesCache[idx] = next;
+        changedNotices.push(next);
+    });
+    if (changedNotices.length > 0) dbPutMessages(changedNotices);
 }
 
 export function replaceResponseBatchWithParts(
@@ -2042,6 +2226,7 @@ export function replaceResponseBatchWithParts(
         }
         : undefined;
     const newMessages = toolCallMessage ? [...visibleMessages, toolCallMessage] : visibleMessages;
+    carryUserReactions(batchMessages, newMessages);
 
     _messagesCache.splice(insertIdx, 0, ...newMessages);
     dbPutMessages(newMessages);
@@ -2141,6 +2326,7 @@ export function replaceGroupResponseRound(
         senderCharacterId: msg.senderCharacterId,
         senderName: msg.senderName,
     }));
+    carryUserReactions(roundMessages, newMessages);
 
     _messagesCache.splice(insertIdx, 0, ...newMessages);
     dbPutMessages(newMessages);

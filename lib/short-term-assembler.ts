@@ -31,6 +31,7 @@ import {
     resolvePromptTimeAware,
     type PromptTimestampOptions,
 } from "./prompt-time";
+import { formatUserReactionNote, isUserReactionNotice } from "./chat-reactions";
 
 function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
     const description = msg.mediaData?.label?.trim() || "图片";
@@ -95,7 +96,7 @@ export type UnifiedRecentItem =
     };
 
 function isPromptHiddenChatMessage(
-    msg: Pick<ChatMessage, "mediaType" | "nativeToolResult" | "nativeToolCalls">,
+    msg: Pick<ChatMessage, "role" | "mediaType" | "nativeToolResult" | "nativeToolCalls">,
     options?: { includeNativeToolHistory?: boolean },
 ): boolean {
     // 文本协议的 tool_call / tool_result 是正常上下文。只有原生工具轮的
@@ -103,7 +104,9 @@ function isPromptHiddenChatMessage(
     return (msg.nativeToolCalls?.length && !options?.includeNativeToolHistory)
         || (msg.mediaType === "tool_result" && !!msg.nativeToolResult && !options?.includeNativeToolHistory)
         || msg.mediaType === "tool_notice"
-        || msg.mediaType === "memory_write_request";
+        || msg.mediaType === "memory_write_request"
+        // {{user}} 贴表情的灰字：被贴的那条后面已经带了「我给这条消息贴了表情」，不再重复
+        || isUserReactionNotice(msg);
 }
 
 function clipTimelineText(value: string, maxLength: number): string {
@@ -190,6 +193,7 @@ export function loadNativeTimeline(
             else if (msg.mediaType === "accept_transfer") content = `[${msg.mediaData?.claimer || ""}领取了${msg.mediaData?.owner || ""}的转账]`;
             else if (msg.mediaType === "decline_transfer") content = `[${msg.mediaData?.claimer || ""}退回了${msg.mediaData?.owner || ""}的转账]`;
             else if (msg.mediaType === "poke") content = `[${msg.mediaData?.pokeSender || ""}拍了拍${msg.mediaData?.pokeTarget || ""}]`;
+            else if (msg.mediaType === "reaction") content = msg.mediaData?.reactionEmoji ? `[回应:${msg.mediaData.reactionEmoji}:${msg.mediaData.reactionPreview || ""}]` : "";
             else if (msg.mediaType === "group_admin_notice" && msg.mediaData?.adminAction) {
                 content = buildGroupAdminBracketText(
                     msg.mediaData.adminAction,
@@ -224,6 +228,7 @@ export function loadNativeTimeline(
             }
 
             if (!content.trim()) continue;
+            if (msg.role === "assistant" && msg.userReaction) content += `（${formatUserReactionNote(userName, msg.userReaction).replace("上面", "")}）`;
 
             entries.push({
                 id: msg.id,
@@ -292,6 +297,7 @@ export function loadNativeTimeline(
             else if (msg.mediaType === "accept_transfer") content = "[领取转账]";
             else if (msg.mediaType === "decline_transfer") content = "[拒收转账]";
             else if (msg.mediaType === "poke") content = `[我拍了拍${msg.mediaData?.pokeTarget || ""}]`;
+            else if (msg.mediaType === "reaction") content = msg.mediaData?.reactionEmoji ? `[回应:${msg.mediaData.reactionEmoji}:${msg.mediaData.reactionPreview || ""}]` : "";
             // Represent rich media as text when content is empty
             else if (!content && msg.mediaType) {
                 if (msg.mediaType === "sticker") content = `[表情包:${msg.mediaData?.label || "贴纸"}]`;
@@ -322,6 +328,7 @@ export function loadNativeTimeline(
             }
 
             if (!content.trim()) continue;
+            if (msg.role === "assistant" && msg.userReaction) content += `（${formatUserReactionNote(userName, msg.userReaction).replace("上面", "")}）`;
 
             entries.push({
                 id: msg.id,
