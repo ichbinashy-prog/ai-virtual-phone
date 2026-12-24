@@ -8,6 +8,8 @@ export const ICON_LAYOUT_STORAGE_KEY = "ai_phone_icon_layout_v2";
 export const ICON_LAYOUT_STORAGE_KEY_V1 = "ai_phone_icon_layout_v1";
 export const DOCK_LAYOUT_STORAGE_KEY = "ai_phone_dock_layout_v1";
 export const DESKTOP_FOLDERS_STORAGE_KEY = "ai_phone_desktop_folders_v1";
+/** 编辑态里单独打开液态玻璃的东西：`icon:<图标 id>`（文件夹也算图标）、`widget:<组件 id>`、`dock` */
+export const DESKTOP_LIQUID_GLASS_STORAGE_KEY = "ai_phone_desktop_liquid_glass_v1";
 
 /** Max icons the dock can hold. Dragging a page icon in is rejected once full. */
 export const DOCK_MAX = 4;
@@ -16,6 +18,21 @@ registerKvMigration(ICON_LAYOUT_STORAGE_KEY);
 registerKvMigration(ICON_LAYOUT_STORAGE_KEY_V1);
 registerKvMigration(DOCK_LAYOUT_STORAGE_KEY);
 registerKvMigration(DESKTOP_FOLDERS_STORAGE_KEY);
+registerKvMigration(DESKTOP_LIQUID_GLASS_STORAGE_KEY);
+
+export function loadDesktopLiquidGlass(): Set<string> {
+  try {
+    const parsed = JSON.parse(kvGet(DESKTOP_LIQUID_GLASS_STORAGE_KEY) || "[]") as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((key): key is string => typeof key === "string" && key.length > 0));
+  } catch {
+    return new Set();
+  }
+}
+
+export function writeDesktopLiquidGlass(keys: Iterable<string>): void {
+  kvSet(DESKTOP_LIQUID_GLASS_STORAGE_KEY, JSON.stringify(Array.from(new Set(keys))));
+}
 
 export type DesktopPageKey = `page${number}`;
 
