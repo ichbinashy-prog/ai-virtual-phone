@@ -1493,6 +1493,7 @@ export function flattenCompletionResult(result: ChatCompletionResult): string {
 
 // 单条消息工具循环轮数上限：设置项（聊天工具箱），默认 5
 const MAX_NATIVE_EXPANDED_TOOL_PACKAGES = 2;
+const MAX_SINGLE_CHAT_NATIVE_EXPANDED_TOOL_PACKAGES = 5;
 
 export function buildChatBilingualInstruction(
     enabled: boolean | undefined,
@@ -1524,6 +1525,9 @@ export type NativeChatToolBundle = {
     displayNameMap: Map<string, string>;
     loaderMap: Map<string, { sourceKey: string; label: string }>;
     realToolSourceMap: Map<string, string>;
+    fallbackNameMap: Map<string, string>;
+    fallbackDisplayNameMap: Map<string, string>;
+    fallbackToolSourceMap: Map<string, string>;
 };
 
 type NativeChatToolBuildOptions = {
@@ -1574,20 +1578,28 @@ export function isNativeSingleTool(tool: EnabledTool): boolean {
     return false;
 }
 
-export function normalizeNativeExpandedToolSourceIds(sourceIds: string[] | undefined, enabledTools: EnabledTool[]): string[] {
+export function normalizeNativeExpandedToolSourceIds(
+    sourceIds: string[] | undefined,
+    enabledTools: EnabledTool[],
+    maxPackages: number = MAX_NATIVE_EXPANDED_TOOL_PACKAGES,
+): string[] {
     const allowed = new Set(enabledTools.filter(tool => !isNativeSingleTool(tool)).map(nativeToolSourceKey));
     const normalized: string[] = [];
     for (const sourceId of sourceIds || []) {
         if (!allowed.has(sourceId) || normalized.includes(sourceId)) continue;
         normalized.push(sourceId);
     }
-    return normalized.slice(-MAX_NATIVE_EXPANDED_TOOL_PACKAGES);
+    return normalized.slice(-maxPackages);
 }
 
-export function touchNativeExpandedToolSource(sourceIds: string[], sourceId: string): string[] {
+export function touchNativeExpandedToolSource(
+    sourceIds: string[],
+    sourceId: string,
+    maxPackages: number = MAX_NATIVE_EXPANDED_TOOL_PACKAGES,
+): string[] {
     const next = sourceIds.filter(id => id !== sourceId);
     next.push(sourceId);
-    return next.slice(-MAX_NATIVE_EXPANDED_TOOL_PACKAGES);
+    return next.slice(-maxPackages);
 }
 
 export function persistNativeExpandedToolSourceIds(sessionId: string, sourceIds: string[]): void {
@@ -1668,6 +1680,9 @@ export function buildNativeChatTools(enabledTools: EnabledTool[], expandedSource
     const displayNameMap = new Map<string, string>();
     const loaderMap = new Map<string, { sourceKey: string; label: string }>();
     const realToolSourceMap = new Map<string, string>();
+    const fallbackNameMap = new Map<string, string>();
+    const fallbackDisplayNameMap = new Map<string, string>();
+    const fallbackToolSourceMap = new Map<string, string>();
     const usedNames = new Set<string>();
     const expanded = new Set(expandedSourceIds);
 
@@ -1709,6 +1724,17 @@ export function buildNativeChatTools(enabledTools: EnabledTool[], expandedSource
         realToolSourceMap.set(nativeName, sourceKey);
     };
 
+    const fallbackUsedNames = new Set<string>();
+    const registerFallbackTool = (displayName: string, sourceKey: string) => {
+        const expandedDisplayName = expandNativeToolText(displayName, options);
+        const nativeName = makeNativeToolName(expandedDisplayName, fallbackUsedNames);
+        if (!nameMap.has(nativeName) && !fallbackNameMap.has(nativeName)) {
+            fallbackNameMap.set(nativeName, displayName);
+            fallbackDisplayNameMap.set(nativeName, expandedDisplayName);
+            fallbackToolSourceMap.set(nativeName, sourceKey);
+        }
+    };
+
     for (const tool of enabledTools) {
         if (isNativeSingleTool(tool)) {
             const sourceKey = nativeToolSourceKey(tool);
@@ -1720,38 +1746,55 @@ export function buildNativeChatTools(enabledTools: EnabledTool[], expandedSource
 
     for (const tool of enabledTools) {
         const sourceKey = nativeToolSourceKey(tool);
-        if (isNativeSingleTool(tool) || !expanded.has(sourceKey)) continue;
+        if (isNativeSingleTool(tool)) continue;
+        const isExpanded = expanded.has(sourceKey);
 
         if (tool.source === "rest_package") {
             for (const restTool of tool.restTools || []) {
-                registerTool(restTool.name, restTool.description || tool.description, restTool.parameterSchema || "{}", sourceKey);
+                if (isExpanded) {
+                    registerTool(restTool.name, restTool.description || tool.description, restTool.parameterSchema || "{}", sourceKey);
+                } else {
+                    registerFallbackTool(restTool.name, sourceKey);
+                }
             }
             continue;
         }
 
         if (tool.source === "composite_package") {
             for (const compositeTool of tool.compositeTools || []) {
-                registerTool(compositeTool.name, compositeTool.description || tool.description, compositeTool.parameterSchema || "{}", sourceKey);
+                if (isExpanded) {
+                    registerTool(compositeTool.name, compositeTool.description || tool.description, compositeTool.parameterSchema || "{}", sourceKey);
+                } else {
+                    registerFallbackTool(compositeTool.name, sourceKey);
+                }
             }
             continue;
         }
 
         if (tool.source === "mcp_server") {
             for (const mcpTool of tool.mcpTools || []) {
-                registerTool(mcpTool.name, mcpTool.description || tool.description, mcpTool.inputSchema || {}, sourceKey);
+                if (isExpanded) {
+                    registerTool(mcpTool.name, mcpTool.description || tool.description, mcpTool.inputSchema || {}, sourceKey);
+                } else {
+                    registerFallbackTool(mcpTool.name, sourceKey);
+                }
             }
             continue;
         }
 
         if (tool.source === "custom_app_package") {
             for (const customAppTool of tool.customAppTools || []) {
-                registerTool(
-                    customAppTool.name,
-                    customAppTool.description || `来自「${customAppTool.appName}」的自定义 APP 工具`,
-                    JSON.stringify(customAppTool.parameterSchema || { type: "object", properties: {} }),
-                    sourceKey,
-                    customAppTool.usageGuide,
-                );
+                if (isExpanded) {
+                    registerTool(
+                        customAppTool.name,
+                        customAppTool.description || `来自「${customAppTool.appName}」的自定义 APP 工具`,
+                        JSON.stringify(customAppTool.parameterSchema || { type: "object", properties: {} }),
+                        sourceKey,
+                        customAppTool.usageGuide,
+                    );
+                } else {
+                    registerFallbackTool(customAppTool.name, sourceKey);
+                }
             }
             continue;
         }
@@ -1761,13 +1804,26 @@ export function buildNativeChatTools(enabledTools: EnabledTool[], expandedSource
             const subTools = capability ? getInternalCapabilitySubToolDefinitions(capability) : [];
             if (subTools.length > 0) {
                 for (const subTool of subTools) {
-                    registerTool(subTool.name, subTool.description, subTool.parameterSchema, sourceKey);
+                    if (isExpanded) {
+                        registerTool(subTool.name, subTool.description, subTool.parameterSchema, sourceKey);
+                    } else {
+                        registerFallbackTool(subTool.name, sourceKey);
+                    }
                 }
             }
         }
     }
 
-    return { definitions, nameMap, displayNameMap, loaderMap, realToolSourceMap };
+    return {
+        definitions,
+        nameMap,
+        displayNameMap,
+        loaderMap,
+        realToolSourceMap,
+        fallbackNameMap,
+        fallbackDisplayNameMap,
+        fallbackToolSourceMap,
+    };
 }
 
 export function formatNativeChatToolResult(result: ToolResult): string {
@@ -1785,7 +1841,7 @@ export function formatNativeLoaderToolResult(label: string): string {
 
 export function nativeChatToolCallToTextCall(call: LlmToolCall, bundle: NativeChatToolBundle): ToolCall {
     return {
-        name: bundle.nameMap.get(call.name) || call.name,
+        name: bundle.nameMap.get(call.name) || bundle.fallbackNameMap.get(call.name) || call.name,
         args: call.args,
     };
 }
@@ -2152,6 +2208,7 @@ async function generateNativeChatCompletion(
     let expandedSourceIds = normalizeNativeExpandedToolSourceIds(
         persistedSession?.nativeExpandedToolSourceIds || session.nativeExpandedToolSourceIds,
         enabledTools,
+        MAX_SINGLE_CHAT_NATIVE_EXPANDED_TOOL_PACKAGES,
     );
     const nativeToolBuildOptions = {
         characterName: character.name,
@@ -2270,7 +2327,13 @@ async function generateNativeChatCompletion(
         const textCalls = realNativeCalls.map((call) => nativeChatToolCallToTextCall(call, nativeBundle));
         const displayedActionNames = [
             ...loaderCalls.map(item => `展开「${item.loader.label}」动作说明`),
-            ...realNativeCalls.map(call => nativeBundle.displayNameMap.get(call.name) || nativeBundle.nameMap.get(call.name) || call.name),
+            ...realNativeCalls.map(call => (
+                nativeBundle.displayNameMap.get(call.name)
+                || nativeBundle.nameMap.get(call.name)
+                || nativeBundle.fallbackDisplayNameMap.get(call.name)
+                || nativeBundle.fallbackNameMap.get(call.name)
+                || call.name
+            )),
         ];
         const actorName = character.name;
         callbacks?.onToolNotice?.(`${actorName}正在${displayedActionNames.join("、")}...`);
@@ -2349,7 +2412,11 @@ async function generateNativeChatCompletion(
         for (const nativeCall of result.toolCalls) {
             const loader = nativeBundle.loaderMap.get(nativeCall.name);
             if (loader) {
-                expandedSourceIds = touchNativeExpandedToolSource(expandedSourceIds, loader.sourceKey);
+                expandedSourceIds = touchNativeExpandedToolSource(
+                    expandedSourceIds,
+                    loader.sourceKey,
+                    MAX_SINGLE_CHAT_NATIVE_EXPANDED_TOOL_PACKAGES,
+                );
                 expandedChanged = true;
                 const content = formatNativeLoaderToolResult(loader.label);
                 outcomes.push({
@@ -2366,16 +2433,24 @@ async function generateNativeChatCompletion(
                 continue;
             }
 
+            const fallbackResolvedName = nativeBundle.nameMap.get(nativeCall.name)
+                || nativeBundle.fallbackNameMap.get(nativeCall.name)
+                || nativeCall.name;
             const realResult = realResults[realResultIndex] || {
-                name: nativeBundle.nameMap.get(nativeCall.name) || nativeCall.name,
+                name: fallbackResolvedName,
                 success: false,
                 error: "动作结果缺失。",
-                userNotice: `✗ ${nativeBundle.nameMap.get(nativeCall.name) || nativeCall.name}: 动作结果缺失。`,
+                userNotice: `✗ ${fallbackResolvedName}: 动作结果缺失。`,
             };
             realResultIndex += 1;
-            const sourceKey = nativeBundle.realToolSourceMap.get(nativeCall.name);
+            const sourceKey = nativeBundle.realToolSourceMap.get(nativeCall.name)
+                || nativeBundle.fallbackToolSourceMap.get(nativeCall.name);
             if (sourceKey && expandableSourceKeys.has(sourceKey)) {
-                expandedSourceIds = touchNativeExpandedToolSource(expandedSourceIds, sourceKey);
+                expandedSourceIds = touchNativeExpandedToolSource(
+                    expandedSourceIds,
+                    sourceKey,
+                    MAX_SINGLE_CHAT_NATIVE_EXPANDED_TOOL_PACKAGES,
+                );
                 expandedChanged = true;
             }
             outcomes.push({
@@ -2387,7 +2462,11 @@ async function generateNativeChatCompletion(
         }
 
         if (expandedChanged) {
-            expandedSourceIds = normalizeNativeExpandedToolSourceIds(expandedSourceIds, enabledTools);
+            expandedSourceIds = normalizeNativeExpandedToolSourceIds(
+                expandedSourceIds,
+                enabledTools,
+                MAX_SINGLE_CHAT_NATIVE_EXPANDED_TOOL_PACKAGES,
+            );
             persistNativeExpandedToolSourceIds(session.id, expandedSourceIds);
             nativeBundle = buildNativeChatTools(enabledTools, expandedSourceIds, nativeToolBuildOptions);
         }
@@ -3043,6 +3122,7 @@ export async function previewPromptRequestSnapshot(
         const expandedSourceIds = normalizeNativeExpandedToolSourceIds(
             persistedSession?.nativeExpandedToolSourceIds || session.nativeExpandedToolSourceIds,
             enabledTools,
+            MAX_SINGLE_CHAT_NATIVE_EXPANDED_TOOL_PACKAGES,
         );
         const nativeBundle = buildNativeChatTools(enabledTools, expandedSourceIds, {
             characterName: character.name,
